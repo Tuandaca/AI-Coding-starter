@@ -238,8 +238,14 @@ the per-type sweep, once in the `RUNTIMES` sweep) — hence 19 = 14 + 5.
    (555 → 620 tests, M9/M10/M11 now implemented, FULL/PARTIAL instead of
    FULL/METADATA-ONLY, VERSION 2.2.1) and pointing at `PROJECT_STATUS.md` and
    this plan. Body left intact for the audit trail; no facts were rewritten.
-5. **Release decision**: `2.2.2` (fixes only) vs `2.3.0` (pipeline removal).
-   Then write release notes and bump `PROJECT_STATUS.md` / `README.md`.
+5. ~~**Release decision**~~ **DONE 2026-12-02 — released as `2.3.0`.** The
+   removal of the legacy pipeline API is a breaking change, so a patch bump
+   (`2.2.2`) would have been misleading. `VERSION` and `pyproject.toml` are
+   `2.3.0`; release notes live in [RELEASE_NOTES_v2.3.0.md](RELEASE_NOTES_v2.3.0.md)
+   and the `CHANGELOG` `[Unreleased]` section became `[2.3.0]`.
+   `PROJECT_STATUS.md` and `README.md` report V2.3.0, the historical banner in
+   `FINAL_HARDENING_REPORT.md` was corrected, and
+   `tests/test_release_identity.py` now expects tag `v2.3.0`.
 6. Only after approval: tag/release/merge.
 
 ## Commit split (as committed 2026-12-02)

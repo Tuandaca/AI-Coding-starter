@@ -1,6 +1,8 @@
 # 🚀 AI Coding Starter
 
-> **V2.2.1** — A portable, runtime-agnostic project bootstrapper for AI-assisted coding with specialist agent teams, multi-runtime adapters, and reproducible resource locking.
+> **V2.3.0** — A portable, runtime-agnostic project bootstrapper for AI-assisted coding with specialist agent teams, multi-runtime adapters, and reproducible resource locking.
+>
+> V2.3.0 materializes every resource from `resources.lock` through a single pipeline and ranks recommendations from the catalog. See [release notes](docs/RELEASE_NOTES_v2.3.0.md).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)

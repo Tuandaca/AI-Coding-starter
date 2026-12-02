@@ -31,16 +31,16 @@ class TestReleaseIdentityScript(unittest.TestCase):
         )
 
     def test_matching_tag_passes(self):
-        result = self._run("refs/tags/v2.2.1")
+        result = self._run("refs/tags/v2.3.0")
         self.assertEqual(result.returncode, 0)
         self.assertIn("Release identity OK", result.stdout)
 
     def test_tag_without_v_fails(self):
-        result = self._run("refs/tags/2.2.1")
+        result = self._run("refs/tags/2.3.0")
         self.assertNotEqual(result.returncode, 0)
 
     def test_wrong_tag_fails(self):
-        result = self._run("refs/tags/v2.2.0")
+        result = self._run("refs/tags/v2.2.1")
         self.assertNotEqual(result.returncode, 0)
 
     def test_branch_fails(self):

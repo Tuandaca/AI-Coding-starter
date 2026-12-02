@@ -1,11 +1,11 @@
-# AI-Coding-starter — Current Status (V2.2.1)
+# AI-Coding-starter — Current Status (V2.3.0)
 
 > Concise, factual status matrix. It records what is implemented and honest
 > about its limits. Kept current with each release.
 
 ## Version
 
-`VERSION` = `2.2.1`.
+`VERSION` = `2.3.0`. Release notes: [docs/RELEASE_NOTES_v2.3.0.md](docs/RELEASE_NOTES_v2.3.0.md).
 
 ## Canonical architecture (invariants preserved)
 
@@ -91,7 +91,7 @@ generated project README.
 |---|---|
 | Total unit tests | 620 (stdlib unittest + PyYAML/jsonschema, offline) |
 | Test suite result | All passing (`Ran 620 tests ... OK`) |
-| Integration matrix | 19/19 PASS (`python -m core.integration_test_matrix`) |
+| Integration matrix | 38/38 PASS, catalog-derived (`python -m core.integration_test_matrix`) |
 | Benchmarks | 4/4 PASS (`python -m core.benchmarks`) |
 | `compileall` | Passing |
 | `scripts/ci_consistency_check.py` | PASS |
@@ -99,6 +99,9 @@ generated project README.
 | CI: compileall + full suite + consistency/security checks | Configured |
 | CI: benchmarks + integration matrix | Configured (`quality-gates` job) |
 | CI: scaffold validation (npm/dotnet) | Configured (`scaffolds`, `scaffolds-windows`) |
+| CI: Node toolchain | Node 22 (Expo 58 / react-native 0.88 require >= 22.13) |
+| Last CI run (PR #5, `50ed8fb`) | Run 46825721239 — success, all 5 jobs green |
+| Scaffold validation on CI | 10/10 PASS; security audit 0 high / 0 critical (moderate 3: expo, nest) |
 
 ## Local verification caveat
 

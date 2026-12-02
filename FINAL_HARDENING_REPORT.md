@@ -13,7 +13,7 @@
 >   section G — 10 bundles are FULL, only `tauri-react-sqlite` is PARTIAL.
 > - **"FULL vs METADATA-ONLY"** wording throughout — the status is now
 >   **FULL vs PARTIAL**.
-> - **"No tag, no release, VERSION 2.1.1"** — `VERSION` is 2.2.1.
+> - **"No tag, no release, VERSION 2.1.1"** — `VERSION` is 2.3.0.
 >
 > Do not cite this document for current test counts, version or integration
 > status.

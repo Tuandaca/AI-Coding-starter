@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased] — Correctness hardening (local working tree)
+## [2.3.0] — Pipeline Consolidation & Catalog-Ranked Recommendations (2026-12-02)
+
+Release notes: [docs/RELEASE_NOTES_v2.3.0.md](docs/RELEASE_NOTES_v2.3.0.md).
 
 ### Fixed
 - Bundle recommendation no longer falls back to alphabetical bundle id.
@@ -17,6 +19,16 @@
   dropped and hashed as empty).
 - `--verify-lock` now reports skipped resources (capability providers and
   Agency agents) instead of silently printing a lower verified count.
+- `scripts/ci_security_audit.py` prints the advisory title, severity and range
+  instead of `None`; the stale-version scan in `ci_consistency_check.py`
+  matches whole version tokens, so `2.1.1` no longer matches inside a longer
+  version.
+- Scaffold dependencies moved to current release lines: `react-static` (Vite 8,
+  TypeScript 5.9), the Next.js bundles (Next 16.4, React 19.3,
+  `@supabase/ssr` 0.12), `nestjs-postgres` (Nest 12, TypeScript 6) and
+  `expo-supabase-mobile` (Expo 58.1, react-native 0.88). Template code follows:
+  async `cookies()` in the Supabase server client, React 19 layout types, no
+  `next lint` script, `nodenext` for Nest, `bundler` for Expo.
 
 ### Changed
 - `render_portable_workspace()` reads `resources.lock` directly and returns a
@@ -30,6 +42,10 @@
   writes results to a temp directory (also gitignored).
 - CI adds a `quality-gates` job for `core.benchmarks` and the integration
   matrix; scaffold validation was already present.
+- CI pins Node 22 (Expo 58 / react-native 0.88 require `>=22.13`); the nightly
+  per-bundle matrix is replaced by `scripts/ci_validate_scaffolds.py`.
+- `VERSION` bumped to 2.3.0 (`pyproject.toml` in sync); release identity tests
+  follow the new tag.
 
 ### Removed
 - Legacy second resource pipeline: `PROJECT_TYPES`, `TECH_PRESETS`,
