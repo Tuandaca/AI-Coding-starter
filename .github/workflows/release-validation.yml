@@ -1,6 +1,14 @@
 name: Release Validation
 
 on:
+  # TEMPORARY: manual dispatch exists only to prove the reusable-workflow chain
+  # runs before tagging. Remove this trigger once verified.
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to validate (branch, tag, or SHA)"
+        required: true
+        type: string
   workflow_call:
     inputs:
       ref:
