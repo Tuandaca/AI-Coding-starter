@@ -21,12 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from core.domain.contracts import (
-    Compatibility,
-    CompatibilityRule,
-    StackBundle,
-    make_id,
-)
+from core.domain.contracts import CompatibilityRule, StackBundle
 
 # Fixed, deterministic profile preference order. Lower rank = more preferred.
 PROFILE_RANK = {
@@ -39,6 +34,11 @@ PROFILE_RANK = {
 
 NOT_DECIDED = "not-decided"
 OTHER = "other"
+
+# A bundle a project type does not list in its ordered recommendation list
+# ranks after every listed bundle (but still ahead of nothing: profile rank and
+# bundle id remain deterministic tie-breakers among unlisted bundles).
+UNLISTED_RECOMMENDATION_RANK = 10_000
 
 
 # ---------------------------------------------------------------------------
@@ -121,6 +121,29 @@ def _sorted_unique(values: Iterable[str]) -> List[str]:
 
 def _profile_rank(profile: str) -> int:
     return PROFILE_RANK.get(profile, len(PROFILE_RANK))
+
+
+def recommendation_ranking(
+    project_type_id: str, catalog
+) -> Dict[str, int]:
+    """Return the catalog-declared recommendation order for a project type.
+
+    ``ProjectType.example_bundles`` is an ORDERED recommendation list: index 0
+    is the recommended default for that project type, index 1 the first
+    alternative, and so on. The order is product intent declared in
+    ``catalog/project-types.yaml``; it is not derived from bundle ids, so
+    alphabetical id order never decides a recommendation.
+
+    Ranking is applied only AFTER capability coverage (a better-covered bundle
+    always wins) and AFTER an explicit preferred-bundle hint.
+    """
+    project_type = catalog.project_types.get(str(project_type_id))
+    if project_type is None:
+        return {}
+    return {
+        str(bundle_id): rank
+        for rank, bundle_id in enumerate(project_type.example_bundles)
+    }
 
 
 def _error_rules_for(
@@ -330,31 +353,26 @@ def resolve(
 
     # --- Score and rank ----------------------------------------------------
     profile_hint = profile_preference if profile_preference in PROFILE_RANK else None
+    ranked_by_catalog = recommendation_ranking(project_type_id, catalog)
 
-    scored: List[Tuple[int, int, int, str, StackBundle]] = []
-    for bundle in compatible_bundles:
-        bundle_caps = {str(c) for c in bundle.capabilities}
-        coverage = len(full_selected & bundle_caps)
-        # Deterministic sort key:
-        #   1. Higher capability coverage first (negated).
-        #   2. A valid preferred bundle first (hint, never forced over coverage).
-        #   3. Preferred profile first (if a hint is given), else fixed rank.
-        #   4. Bundle id ascending (final tie-break).
-        preferred_sort = 0 if str(bundle.id) == preferred_bundle_id else 1
-        profile_rank = _profile_rank(bundle.profile)
-        if profile_hint is not None and bundle.profile == profile_hint:
-            profile_sort = 0
-        else:
-            profile_sort = profile_rank
-        scored.append(
-            (-coverage, preferred_sort, profile_sort, str(bundle.id), bundle)
+    def sort_key(bundle: StackBundle) -> tuple:
+        """Deterministic rank: coverage, preference, catalog order, profile, id."""
+        return (
+            # 1. Higher capability coverage first (negated).
+            -len(full_selected & {str(c) for c in bundle.capabilities}),
+            # 2. A valid preferred bundle first (hint, never forced over coverage).
+            0 if str(bundle.id) == preferred_bundle_id else 1,
+            # 3. Catalog-declared recommendation order (example_bundles).
+            ranked_by_catalog.get(str(bundle.id), UNLISTED_RECOMMENDATION_RANK),
+            # 4. Preferred profile first (if a hint is given), else fixed rank.
+            0 if bundle.profile == profile_hint else _profile_rank(bundle.profile),
+            # 5. Bundle id ascending (final tie-break only).
+            str(bundle.id),
         )
-
-    scored.sort(key=lambda item: (item[0], item[1], item[2], item[3]))
 
     # --- Build recommendations ---------------------------------------------
     recommendations: List[BundleRecommendation] = []
-    for _neg_coverage, _preferred_sort, _profile_sort, _bundle_id, bundle in scored:
+    for bundle in sorted(compatible_bundles, key=sort_key):
         bundle_caps = {str(c) for c in bundle.capabilities}
         matched = sorted(full_selected & bundle_caps)
         missing = sorted(full_selected - bundle_caps)
@@ -421,6 +439,8 @@ __all__ = [
     "ResolutionResult",
     "BundleRecommendation",
     "PROFILE_RANK",
+    "recommendation_ranking",
+    "UNLISTED_RECOMMENDATION_RANK",
     "NOT_DECIDED",
     "OTHER",
 ]

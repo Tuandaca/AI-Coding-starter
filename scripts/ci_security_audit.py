@@ -56,6 +56,25 @@ def _find_package_json(root: Path) -> Path | None:
     return None
 
 
+def _advisory_titles(vuln: dict) -> list[str]:
+    """Return readable advisory titles for one audited package.
+
+    npm 11 no longer sets ``vulnerabilities[*].title``; the advisory text lives
+    in the ``via`` entries (dicts carry ``title``/``url``, plain strings name a
+    transitive package).  Both forms are rendered so the log never prints
+    ``None``.
+    """
+    titles: list[str] = []
+    for item in vuln.get("via") or []:
+        if isinstance(item, dict):
+            title = item.get("title") or item.get("name") or "advisory"
+            url = item.get("url")
+            titles.append(f"{title} ({url})" if url else str(title))
+        else:
+            titles.append(f"via {item}")
+    return titles
+
+
 def _npm(cwd: Path, args: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(
         NPM + args, cwd=cwd, capture_output=True, text=True, timeout=420
@@ -101,10 +120,16 @@ def _audit_bundle(bundle_id: str) -> list[str]:
         direct_findings = []
         for mod, v in (data.get("vulnerabilities") or {}).items():
             if (v.get("severity") or "").lower() in ("high", "critical"):
-                direct_findings.append(
+                titles = _advisory_titles(v)
+                lines = [
                     f"        - {mod} (direct={v.get('isDirect')}): "
-                    f"{v.get('severity')} - {v.get('title')}"
-                )
+                    f"{v.get('severity')} - range={v.get('range')}"
+                ]
+                for title in titles[:3]:
+                    lines.append(f"            * {title}")
+                if len(titles) > 3:
+                    lines.append(f"            * (+{len(titles) - 3} more advisory(ies))")
+                direct_findings.append("\n".join(lines))
         if direct_findings:
             print("      direct-dependency findings:")
             for line in direct_findings:

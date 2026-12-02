@@ -70,9 +70,16 @@ class TestConsistencyChecks(unittest.TestCase):
             self.assertIn(bid, catalog_ids, f"scaffold bundle {bid!r} not in catalog")
 
     def test_no_stale_version_markers(self):
+        import re
+
         text = (REPO_ROOT / "core" / "stack_scaffold.py").read_text(encoding="utf-8")
         for marker in ("v2.1.1", "2.1.1", "V2.1.1"):
-            self.assertNotIn(marker, text, f"stale version marker {marker!r} present")
+            # A standalone marker only: a substring scan would also match an
+            # unrelated dependency pin such as "^12.1.1".
+            pattern = r"(?<![\d.])" + re.escape(marker) + r"(?![\d.])"
+            self.assertIsNone(
+                re.search(pattern, text), f"stale version marker {marker!r} present"
+            )
 
     def test_consistency_script_exits_zero(self):
         result = subprocess.run([sys.executable, str(CHECK_SCRIPT)], capture_output=True, text=True)

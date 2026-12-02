@@ -1,44 +1,62 @@
-# Characterization tests (M0)
+# Test Suite
 
-This directory contains the M0 behavioral characterization suite for
-AI-Coding-starter. Tests use **Python unittest + standard library only**
-(`unittest`, `tempfile`, `unittest.mock`, `pathlib`, `re`, `json`,
-`py_compile`-compatible). They are deterministic, offline, and write only
-inside `tempfile.TemporaryDirectory()`.
+Deterministic, offline `unittest` suite for AI-Coding-starter. Tests never
+modify production files, never clone an external template and never touch the
+network; generated files go to `tempfile` directories.
 
-No production file is modified, no external template is cloned, and no
-setup/install/network action is executed.
+## Requirements
 
-## Files
+The suite is **not** stdlib-only. `core/` imports:
 
-| Test file | Coverage area |
-|-----------|---------------|
-| `test_config_loading.py` | 1. Config loading: valid/missing/malformed config, missing keys, fallback values, Windows paths |
-| `test_project_types.py` | 2. Project types: PROJECT_TYPES structure, 7 types, agents/skills/workflows/scripts per type |
-| `test_tech_presets.py` | 3. Tech presets: TECH_PRESETS, CUSTOM_STACK_OPTIONS, get_presets_for_types, select_custom_stack (input mocked) |
-| `test_merge_tech_stacks.py` | 4. Multi-preset merge: captures current blind-merge output (intentionally not changed) |
-| `test_merge_requirements.py` | 5. Requirement merging: single/multiple types, duplicates, ordering, empty input |
-| `test_copy_selective.py` | 6. Selective copy: temp fixtures, selected files, nested dirs, missing source, destination structure |
-| `test_generated_files.py` | 7. Generated files: GEMINI.md / CONTEXT.md targeted metadata assertions |
-| `test_analytics.py` | 8. Analytics: checkbox parsing [x]/[X]/[ ]/[/], empty/missing/malformed/valid, load/save/track |
-| `test_setup_scripts.py` | 9. Setup scripts: static text inspection only (URLs, paths, config generation, sed mutation, Windows/POSIX divergence) |
+- `PyYAML` (catalog/state parsing)
+- `jsonschema` (schema validation tests)
 
-## Fixtures
+Install the project (editable) before running tests:
 
-`tests/fixtures/configs/` — config JSON fixtures (valid, missing keys, malformed, empty).
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -e .     # Windows
+# .venv/bin/python -m pip install -e .       # macOS / Linux
+```
 
-`tests/fixtures/fake_master/` — fake master template tree used by copy_selective tests.
+Running the suite against a bare interpreter produces import errors in ~15
+files; that is a missing-dependency error, not a test failure.
 
 ## Running
 
-```
-python -m unittest discover -s tests -t .
-```
-
-or run a single file:
-
-```
-python tests\test_analytics.py
+```bash
+.venv/Scripts/python -m unittest discover -s tests -t .
 ```
 
-No `pytest`, `ruff`, or `mypy` is required. Production behavior is unchanged by this suite.
+Single file:
+
+```bash
+.venv/Scripts/python -m unittest tests.test_recommendation_ranking -v
+```
+
+No `pytest`, `ruff` or `mypy` is required.
+
+## Behaviour pinned by dedicated tests
+
+| Test file | What it pins |
+|-----------|--------------|
+| `test_recommendation_ranking.py` | Bundle ranking follows `project-types.yaml` `example_bundles`; coverage/preference still win; alphabet is never the decision |
+| `test_team_packs.py` | Every project type has a greenfield pack; no type defaults to `bug-fix`; maintenance phases reorder packs |
+| `test_workspace_materialization.py` | LOCKED ACTIVE → MATERIALIZED for agent, skill, workflow, rule, script, shared module; lowercase `skill.md`; fail-closed on missing sources |
+| `test_determinism.py` | Identical input → identical ordered output; ties follow declared catalog order |
+| `test_wizard_integration_m3.py` | Catalog → capabilities → resolver → one coherent bundle |
+| `test_m2_migration.py` | Offline bundled resources, portable paths, no machine-specific paths |
+| `test_portfolio_golden.py`, `test_cross_project_golden.py` | Golden project generation from `resources.lock` |
+| `test_new_project_e2e.py` | End-to-end wizard, transactional rollback, zero-side-effect cancel |
+| `test_analytics.py` | Analytics checkbox parsing, load/save/track |
+| `test_setup_scripts.py` | Setup scripts: static inspection only |
+
+The legacy characterization tests for `PROJECT_TYPES`, `TECH_PRESETS`,
+`merge_requirements`, `copy_selective`, `merge_tech_stacks`,
+`generate_gemini_md`/`generate_context_md` and `_build_lock_resources` were
+removed with the code they described; `resources.lock` is now the single
+materialization source.
+
+## Fixtures
+
+- `tests/fixtures/configs/` — config JSON fixtures (valid, missing keys, malformed, empty).

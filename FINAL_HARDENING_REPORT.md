@@ -1,3 +1,23 @@
+> **HISTORICAL DOCUMENT (V2.1.1 resource-hardening pass).** Written against
+> VERSION 2.1.1 / branch `feat/final-resource-hardening`. Kept for the audit
+> trail only; it is not a description of the current tree. Current status is
+> [PROJECT_STATUS.md](PROJECT_STATUS.md); the live plan is
+> [docs/PLAN_v2.3.md](docs/PLAN_v2.3.md).
+>
+> Facts in this report that are now superseded:
+> - **555 tests** in section F — the suite is now **620 tests**.
+> - **M9 Codebase Memory / M10 Agent-Reach / M11 Orca "not implemented"** in
+>   sections B13 and G — all three are implemented and fail-open.
+> - **"nextjs-supabase, fastapi-postgres, dotnet-postgres,
+>   nextjs-dotnet-postgres, ai-rag-python full scaffolds not yet built"** in
+>   section G — 10 bundles are FULL, only `tauri-react-sqlite` is PARTIAL.
+> - **"FULL vs METADATA-ONLY"** wording throughout — the status is now
+>   **FULL vs PARTIAL**.
+> - **"No tag, no release, VERSION 2.1.1"** — `VERSION` is 2.2.1.
+>
+> Do not cite this document for current test counts, version or integration
+> status.
+
 # AI-Coding-starter — Final Resource Hardening Report
 
 Branch: `feat/final-resource-hardening` (NOT merged to master, no tag, no release).

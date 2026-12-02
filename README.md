@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Tests: 618 passing](https://img.shields.io/badge/tests-618%20passing-brightgreen.svg)]()
+[![Tests: 620 passing](https://img.shields.io/badge/tests-620%20passing-brightgreen.svg)]()
 
 ---
 
@@ -20,7 +20,7 @@ There is **no mandatory external template clone**, no network requirement, and n
 
 | Concept | Meaning |
 |---|---|
-| **Project type** | What you're building (saas, portfolio, blog, docs, landing-page, mobile-app, desktop-app, ai-rag, fintech, fullstack-api). |
+| **Project type** | What you're building (portfolio, landing-page, business-website, blog-content, e-commerce, saas, fullstack-application, dashboard, backend-api, mobile-application, ai-rag, ai-agent, realtime-application, desktop-application). |
 | **Capabilities** | What it needs (auth, database, email, search, payments, AI, RAG, …), independent of vendor. |
 | **Stack bundle** | One coherent, validated technology combination (e.g., Next.js + .NET + PostgreSQL). |
 | **Team pack** | Pre-defined specialist agent team for the project type (startup-mvp, production-feature, bug-fix, refactor, security-audit, performance-investigation, incident-fix). |
@@ -82,15 +82,15 @@ python new_project.py
 
 ---
 
-## Key Features (V2.1)
+## Key Features (V2.2)
 
-### 🤖 Agency Specialist Teams (NEW in V2.1)
+### 🤖 Agency Specialist Teams
 
-**108 coding specialists** across 6 divisions, organized into **7 team packs** triggered by project type:
+**268 agents** across 18 divisions, organized into **7 team packs**. Greenfield projects default to `startup-mvp`; maintenance phases (production/maintenance) surface `bug-fix`/`refactor` first.
 
 | Team Pack | Trigger Types | Core + Specialists | Use Case |
 |---|---|---|---|
-| `startup-mvp` | saas, mobile-app, ai-rag | 8 core + 3 specialists | Greenfield MVP, speed focus |
+| `startup-mvp` | all types (greenfield default) | 8 core + 3 specialists | Greenfield MVP, speed focus |
 | `production-feature` | saas, fullstack-api | 8 core + 3 specialists | Feature work on production code |
 | `bug-fix` | all types | 8 core + 3 specialists | Minimal, targeted fixes |
 | `refactor` | all types | 8 core + 3 specialists | Code modernization, debt paydown |
@@ -108,7 +108,7 @@ python new_project.py
 - `project-management-project-shepherd` — Cross-functional coordination, timeline mgmt
 - `project-manager-senior` — Spec→tasks, realistic scope, historical context
 
-**Specialists (as-needed — 108 agents across 6 divisions):**
+**Specialists (as-needed — 268 agents across 18 divisions):**
 - Engineering (backend-architect, api-platform-engineer, database-optimizer, devops-automator, …)
 - Product (sprint-prioritizer, …)
 - Security (ai-generated-code-auditor, compliance-engineer, …)
@@ -188,7 +188,7 @@ Validates: required fields, ID formats (kebab-case), ISO dates, enum values, nes
 # Performance benchmarks
 python -m core.benchmarks
 
-# Integration test matrix (10 types × 4 runtimes = 15 tests)
+# Integration test matrix (14 scaffoldable types on portable + saas across 5 runtimes = 19 cases)
 python -m core.integration_test_matrix
 ```
 
@@ -234,19 +234,23 @@ Canonical state (`.ai-coding-starter/`) and the portable workspace (`.ai-workspa
 
 The catalog (`catalog/`) is machine-readable data, not hard-coded Python. The wizard shows capabilities relevant to your project type, then resolves **one** coherent stack bundle (no blind preset merging). The result is deterministic: identical input always yields identical resources.
 
-**10 Project Types:**
-- `saas` — Multi-tenant web applications
+**14 Project Types** (plus `other` / `not-decided` sentinels):
 - `portfolio` — Personal portfolio sites
-- `blog` — Content-focused blogs
-- `docs` — Documentation sites
 - `landing-page` — Marketing landing pages
-- `mobile-app` — React Native / Expo mobile apps
-- `desktop-app` — Tauri / Electron desktop apps
+- `business-website` — Brochure / company sites
+- `blog-content` — Content-focused blogs
+- `e-commerce` — Storefronts and checkout flows
+- `saas` — Multi-tenant web applications
+- `fullstack-application` — Frontend + backend applications
+- `dashboard` — Internal dashboards and admin tools
+- `backend-api` — Backend APIs without a first-party UI
+- `mobile-application` — React Native / Expo mobile apps
 - `ai-rag` — AI/RAG pipelines with vector search
-- `fintech` — Financial services (compliance-ready)
-- `fullstack-api` — Backend APIs with frontend
+- `ai-agent` — Agentic AI applications
+- `realtime-application` — Realtime/collaborative apps
+- `desktop-application` — Tauri / Electron desktop apps
 
-**12 Stack Bundles (all full scaffold):**
+**11 Stack Bundles:**
 - `react-static` — React + TypeScript + Vite + TailwindCSS
 - `nextjs-supabase` — Next.js + Supabase (PostgreSQL)
 - `fastapi-postgres` — FastAPI + PostgreSQL
@@ -258,14 +262,22 @@ The catalog (`catalog/`) is machine-readable data, not hard-coded Python. The wi
 - `tauri-react-sqlite` — Tauri + React + SQLite
 - `nextjs-vercel` — Next.js optimized for Vercel
 - `vue-lite` — Vue 3 + Vite + TailwindCSS
-- `business-website` — General business website
 
 ### Scaffold Support (Honest Status)
 
-| Bundle | Scaffold Support | Meaning |
-|---|---|---|
-| `react-static` | **FULL** | Functional React + TypeScript + Vite + TailwindCSS source scaffolded from offline templates. |
-| All other bundles | **METADATA-ONLY** | Canonical state + portable resources only; no application source code was created. |
+| Bundle | Scaffold Support |
+|---|---|
+| `react-static` | **FULL** — React + TypeScript + Vite + TailwindCSS |
+| `nextjs-supabase` | **FULL** |
+| `expo-supabase-mobile` | **FULL** |
+| `nextjs-dotnet-postgres` | **FULL** |
+| `fastapi-postgres` | **FULL** |
+| `ai-rag-python` | **FULL** |
+| `dotnet-postgres` | **FULL** |
+| `nestjs-postgres` | **FULL** |
+| `nextjs-vercel` | **FULL** |
+| `vue-lite` | **FULL** |
+| `tauri-react-sqlite` | **PARTIAL** — metadata-only; no Rust source scaffolded |
 
 A metadata-only bundle may still be generated as AI-Coding-starter state, but the user is told explicitly that application source code was **not** scaffolded. No bundle pretends to be more than it is.
 
@@ -381,19 +393,19 @@ MIT License — see [LICENSE](LICENSE).
 
 | Phase | Status | Tests |
 |---|---|---|
-| V2.0 Core (canonical state, resolver, portable workspace) | ✅ Complete | 555 |
+| V2.0 Core (canonical state, resolver, portable workspace) | ✅ Complete | — |
 | M9: CBM (Capability Provider Registry) | ✅ Complete | 27 |
 | M10: Agent-Reach (Registry lookup + fetch) | ✅ Complete | 18 |
 | M11: Orca (Spec-driven generation) | ✅ Complete | 18 |
-| Scaffold Roadmap (12 bundles, 163+ templates) | ✅ Complete | — |
-| **Phase 3: Agency Specialist Integration** (108 specialists, 7 team packs) | ✅ Complete | — |
+| Scaffold Roadmap (11 bundles: 10 FULL, 1 PARTIAL) | ✅ Complete | — |
+| **Phase 3: Agency Specialist Integration** (268 agents, 18 divisions, 7 team packs) | ✅ Complete | — |
 | **Runtime Adapters** (Codex, OpenCode, Claude, Cursor) | ✅ Complete | — |
 | **Agent Manager Bridge** (origin CLI integration) | ✅ Complete | — |
 | **Resource Lock & Upstream Sync** (SHA256, git sync, 4 CLI) | ✅ Complete | — |
 | **JSON Schema Validation** (Draft-07) | ✅ Complete | — |
 | **Quality Gates** (benchmarks, integration matrix) | ✅ Complete | — |
 | **Documentation** (3 guides) | ✅ Complete | — |
-| **TOTAL** | ✅ **618 tests passing** | **618** |
+| **TOTAL** | ✅ **620 tests passing** | **620** |
 
 ---
 

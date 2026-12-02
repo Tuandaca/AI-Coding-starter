@@ -1,5 +1,75 @@
 # Changelog
 
+## [Unreleased] — Correctness hardening (local working tree)
+
+### Fixed
+- Bundle recommendation no longer falls back to alphabetical bundle id.
+  Equal-coverage candidates follow the project type's declared
+  `example_bundles` order (`core/resolver.py`, `recommendation_ranking()`).
+- Team packs are phase-aware: every project type has a greenfield pack
+  (`startup-mvp`) and no type defaults to `bug-fix`; maintenance phases
+  surface `bug-fix`/`refactor` first.
+- Portfolio, landing-page and blog-content now resolve to `react-static`;
+  fullstack-application to `nextjs-supabase`; dashboard to
+  `nextjs-dotnet-postgres`.
+- Skills are materialized from the lowercase `skill.md` used in this
+  repository (previously only `SKILL.md` was found, so skills were silently
+  dropped and hashed as empty).
+- `--verify-lock` now reports skipped resources (capability providers and
+  Agency agents) instead of silently printing a lower verified count.
+
+### Changed
+- `render_portable_workspace()` reads `resources.lock` directly and returns a
+  fail-closed `WorkspaceMaterialization`; a locked resource with no source is
+  an error, not a silent skip.
+- Resource layout lives in one module (`core/resource_paths.py`) shared by the
+  materializer, the lock hasher and the integration matrix.
+- `AGENTS.md` lists only the `.ai-workspace/` directories that were actually
+  materialized.
+- `core/integration_test_matrix.py` derives expectations from the catalog and
+  writes results to a temp directory (also gitignored).
+- CI adds a `quality-gates` job for `core.benchmarks` and the integration
+  matrix; scaffold validation was already present.
+
+### Removed
+- Legacy second resource pipeline: `PROJECT_TYPES`, `TECH_PRESETS`,
+  `CUSTOM_STACK_OPTIONS`, `merge_requirements`, `copy_selective`,
+  `merge_tech_stacks`, `select_tech_stack`, `select_custom_stack`,
+  `generate_gemini_md`, `generate_context_md`, `_build_lock_resources`, and
+  their characterization tests. `resources.lock` is the single source of
+  truth for materialization.
+
+## [2.2.1] — Scaffold Stabilization
+
+### Fixed
+- RAG service imports made relative where required.
+- Next.js config emitted as ESM; Next.js CSS and Vue JSON/TypeScript scaffold
+  fixes.
+- Expo scaffold validation and FastAPI/RAG `pydantic[email]` dependency.
+- `react-static` build corrected.
+
+### Changed
+- Identity normalization and release-gate remediation; CI validates generated
+  scaffolds (`scripts/ci_validate_scaffolds.py`) and runs the security audit.
+- `VERSION` bumped to 2.2.1.
+
+## [2.2.0] — Full Scaffolds & Applicability
+
+### Added
+- FULL app scaffolds for the stack-bundle catalog (10 FULL, 1 PARTIAL:
+  `tauri-react-sqlite` remains metadata-only).
+- M9 Codebase Memory, M10 Agent-Reach and M11 Orca integrations (optional,
+  fail-open).
+- Generalized applicability engine (`core/applicability.py`) with a single
+  eligibility evaluator for every resource type.
+- Declared scaffold support level per bundle, surfaced in preview and README.
+- Cross-project golden and property-based applicability tests.
+
+### Changed
+- Eligibility filter runs before scoring for bundled and Agency resources
+  alike; ineligible resources never enter ranking.
+- `VERSION` bumped to 2.2.0.
+
 ## [2.1.1] — Portable Workspace & Resolver Hotfix
 
 ### Fixed

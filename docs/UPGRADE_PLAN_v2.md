@@ -1,3 +1,8 @@
+> **HISTORICAL DOCUMENT (V2 architecture plan).** This plan was written
+> against baseline `ae3f73f` and is kept for rationale/history only. The
+> live plan is [PLAN_v2.3.md](PLAN_v2.3.md); current implementation status
+> is [../PROJECT_STATUS.md](../PROJECT_STATUS.md).
+
 # AI-Coding-starter V2 — Architecture Audit & Master Plan
 
 > **Phase**: PLAN-ONLY. No core code is modified in this phase. The only file changed by this phase is `UPGRADE_PLAN.md`.

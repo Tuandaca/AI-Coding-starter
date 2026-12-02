@@ -42,12 +42,12 @@ REACT_STATIC_FILES: dict[str, str] = {
   "devDependencies": {
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
-    "@vitejs/plugin-react": "^4.2.0",
-    "autoprefixer": "^10.4.16",
-    "postcss": "^8.4.31",
-    "tailwindcss": "^3.3.5",
-    "typescript": "~5.3.0",
-    "vite": "^5.0.0"
+    "@vitejs/plugin-react": "^6.3.0",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.19",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.0"
   }
 }''',
     "tsconfig.json": '''{
@@ -192,24 +192,23 @@ NEXTJS_SUPABASE_FILES: dict[str, str] = {
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "start": "next start"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.1.0",
-    "@supabase/supabase-js": "^2.39.0",
-    "next": "^14.1.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.114.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
-    "@types/react": "^18.2.0",
-    "@types/react-dom": "^18.2.0",
-    "autoprefixer": "^10.4.17",
-    "postcss": "^8.4.35",
-    "tailwindcss": "^3.4.1",
-    "typescript": "^5.3.0"
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.19",
+    "typescript": "~5.9.3"
   }
 }''',
     "tsconfig.json": '''{
@@ -245,6 +244,7 @@ const nextConfig = {
 
 export default nextConfig;''',
     "src/app/layout.tsx": '''import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Inter } from "next/font/google";
 import { Providers } from "./providers";
 
@@ -258,7 +258,7 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <html lang="en">
@@ -280,7 +280,7 @@ export default function RootLayout({
 }''',
     "src/app/providers.tsx": ''' "use client";
 
-import { createBrowserClient, isBrowser } from "@supabase/ssr";
+import { createBrowserClient } from "@supabase/ssr";
 import React, { createContext, useContext, useEffect, useState } from "react";
 
 const SupabaseContext = createContext<
@@ -293,14 +293,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
   >(null);
 
   useEffect(() => {
-    if (isBrowser()) {
-      setSupabase(
-        createBrowserClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        ),
-      );
-    }
+    // The browser client is created after mount so server rendering never
+    // touches document/cookie storage.
+    setSupabase(
+      createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      ),
+    );
   }, []);
 
   return (
@@ -325,47 +325,58 @@ export function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
   );
 }''',
-    "src/lib/supabase/server.ts": '''import { createServerClient, type CookieMethods } from "@supabase/ssr";
+    "src/lib/supabase/server.ts": '''import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
-export function createClient() {
-  const cookieStore = cookies();
-
-  const cookieMethods = {
-    get(name: string) {
-      return cookieStore.get(name)?.value;
-    },
-  } as unknown as CookieMethods;
+export async function createClient() {
+  const cookieStore = await cookies();
 
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
-      cookies: cookieMethods,
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) =>
+              cookieStore.set(name, value, options),
+            );
+          } catch {
+            // Called from a Server Component: the middleware refreshes the
+            // session cookie, so ignoring the write here is safe.
+          }
+        },
+      },
     },
   );
 }''',
-    "src/lib/supabase/middleware.ts": '''import { createServerClient, type CookieMethods } from "@supabase/ssr";
+    "src/lib/supabase/middleware.ts": '''import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({
-    request: {
-      headers: request.headers,
-    },
-  });
-
-  const cookieMethods = {
-    get(name: string) {
-      return request.cookies.get(name)?.value;
-    },
-  } as unknown as CookieMethods;
+  let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
-      cookies: cookieMethods,
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) =>
+            request.cookies.set(name, value),
+          );
+          response = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, options),
+          );
+        },
+      },
     },
   );
 
@@ -2750,23 +2761,22 @@ EXPO_SUPABASE_MOBILE_FILES: dict[str, str] = {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "expo": "~51.0.0",
-    "expo-status-bar": "~1.12.0",
-    "react": "18.2.0",
-    "react-native": "0.74.0",
-    "@supabase/supabase-js": "^2.39.0",
-    "@react-navigation/native": "^6.1.10",
-    "@react-navigation/native-stack": "^6.9.18",
-    "react-native-safe-area-context": "^4.8.0",
-    "react-native-screens": "^3.31.0"
+    "expo": "~58.1.0",
+    "expo-status-bar": "~58.0.5",
+    "react": "19.3.1",
+    "react-native": "0.88.1",
+    "@supabase/supabase-js": "^2.114.0",
+    "@react-navigation/native": "^7.5.2",
+    "@react-navigation/native-stack": "^7.21.1",
+    "react-native-safe-area-context": "^5.11.1",
+    "react-native-screens": "^4.30.1"
   },
   "devDependencies": {
-    "@babel/core": "^7.20.0",
-    "@types/react": "~18.2.0",
-    "@types/react-native": "^0.72.0",
-    "typescript": "~5.3.0",
-    "nativewind": "^4.0.32",
-    "tailwindcss": "^3.4.0"
+    "@babel/core": "^7.25.0",
+    "@types/react": "~19.2.0",
+    "typescript": "~5.9.3",
+    "nativewind": "^4.2.7",
+    "tailwindcss": "^3.4.19"
   }
 }''',
     "tsconfig.json": '''{
@@ -2779,7 +2789,7 @@ EXPO_SUPABASE_MOBILE_FILES: dict[str, str] = {
     "noEmit": true,
     "isolatedModules": true,
     "strict": true,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
@@ -3088,12 +3098,12 @@ NESTJS_POSTGRES_FILES: dict[str, str] = {
     "lint": "eslint 'src/**/*.ts' --fix"
   },
   "dependencies": {
-    "@nestjs/common": "^10.3.0",
-    "@nestjs/core": "^10.3.0",
-    "@nestjs/platform-express": "^10.3.0",
-    "@nestjs/swagger": "^7.3.0",
-    "@nestjs/config": "^3.1.0",
-    "@nestjs/terminus": "^10.0.0",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "@nestjs/swagger": "^12.1.3",
+    "@nestjs/config": "^12.1.1",
+    "@nestjs/terminus": "^12.2.0",
     "@prisma/client": "^5.10.0",
     "pg": "^8.11.0",
     "redis": "^4.6.0",
@@ -3103,16 +3113,16 @@ NESTJS_POSTGRES_FILES: dict[str, str] = {
     "rxjs": "^7.8.0"
   },
   "devDependencies": {
-    "@nestjs/cli": "^10.3.0",
-    "@nestjs/schematics": "^10.1.0",
-    "@nestjs/testing": "^10.3.0",
+    "@nestjs/cli": "^12.0.15",
+    "@nestjs/schematics": "^12.0.17",
+    "@nestjs/testing": "^12.6.3",
     "@types/node": "^20.11.0",
     "@types/pg": "^8.11.0",
     "prisma": "^5.10.0",
-    "typescript": "^5.3.0",
-    "ts-node": "^10.9.0",
-    "@swc/cli": "^0.1.60",
-    "@swc/core": "^1.3.0"
+    "typescript": "~6.0.3",
+    "ts-node": "^10.9.2",
+    "@swc/cli": "^0.8.2",
+    "@swc/core": "^1.16.22"
   },
   "prisma": {
     "schema": "prisma/schema.prisma"
@@ -3120,16 +3130,16 @@ NESTJS_POSTGRES_FILES: dict[str, str] = {
 }''',
     "tsconfig.json": '''{
   "compilerOptions": {
-    "module": "commonjs",
+    "module": "nodenext",
     "declaration": true,
     "removeComments": true,
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
     "allowSyntheticDefaultImports": true,
-    "target": "ES2021",
+    "target": "ES2023",
     "sourceMap": true,
     "outDir": "./dist",
-    "baseUrl": "./",
+    "rootDir": "./src",
     "incremental": true,
     "skipLibCheck": true,
     "strictNullChecks": true,
@@ -3138,7 +3148,7 @@ NESTJS_POSTGRES_FILES: dict[str, str] = {
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
     "esModuleInterop": true,
-    "moduleResolution": "node",
+    "moduleResolution": "nodenext",
     "resolveJsonModule": true,
     "isolatedModules": true
   }
@@ -3338,18 +3348,18 @@ export class UsersService {
   }
 }''',
     "src/users/users.entity.ts": '''export class UserEntity {
-  id: number;
-  email: string;
+  id!: number;
+  email!: string;
   name?: string;
-  isActive: boolean;
-  createdAt: Date;
-  updatedAt: Date;
+  isActive!: boolean;
+  createdAt!: Date;
+  updatedAt!: Date;
 }''',
     "src/users/dto/create-user.dto.ts": '''import { IsEmail, IsString, IsOptional } from "class-validator";
 
 export class CreateUserDto {
   @IsEmail()
-  email: string;
+  email!: string;
 
   @IsString()
   @IsOptional()
@@ -3815,22 +3825,21 @@ NEXTJS_VERCEL_FILES: dict[str, str] = {
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "start": "next start"
   },
   "dependencies": {
-    "next": "^14.1.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
-    "@types/react": "^18.2.0",
-    "@types/react-dom": "^18.2.0",
-    "autoprefixer": "^10.4.17",
-    "postcss": "^8.4.35",
-    "tailwindcss": "^3.4.1",
-    "typescript": "^5.3.0"
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.19",
+    "typescript": "~5.9.3"
   }
 }''',
     "tsconfig.json": '''{
@@ -3867,6 +3876,7 @@ const nextConfig = {
 
 export default nextConfig;''',
     "src/app/layout.tsx": '''import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Inter } from "next/font/google";
 import "./globals.css";
 
@@ -3880,7 +3890,7 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <html lang="en">
@@ -4160,22 +4170,21 @@ NEXTJS_DOTNET_POSTGRES_FILES: dict[str, str] = {
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "start": "next start"
   },
   "dependencies": {
-    "next": "^14.1.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
-    "@types/react": "^18.2.0",
-    "@types/react-dom": "^18.2.0",
-    "autoprefixer": "^10.4.17",
-    "postcss": "^8.4.35",
-    "tailwindcss": "^3.4.1",
-    "typescript": "^5.3.0"
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.19",
+    "typescript": "~5.9.3"
   }
 }''',
     "client/tsconfig.json": '''{
@@ -4212,6 +4221,7 @@ const nextConfig = {
 
 export default nextConfig;''',
     "client/src/app/layout.tsx": '''import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Inter } from "next/font/google";
 import { Providers } from "./providers";
 
@@ -4225,7 +4235,7 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <html lang="en">

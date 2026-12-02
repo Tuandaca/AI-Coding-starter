@@ -39,6 +39,24 @@ BYPASS_PATTERNS = [
 ]
 BYPASS_RE = re.compile("|".join(BYPASS_PATTERNS), re.IGNORECASE)
 
+# Stale starter-version markers from the pre-2.2 releases.
+STALE_VERSION_MARKERS = ("v2.1.1", "2.1.1", "V2.1.1")
+
+
+def stale_version_markers_in(text: str) -> list[str]:
+    """Return stale version markers that are NOT part of a longer version.
+
+    A plain substring scan also matches unrelated dependency pins such as
+    ``"^12.1.1"``.  Only a standalone marker (no digit or dot on either side)
+    is treated as a hardcoded starter version.
+    """
+    found: list[str] = []
+    for marker in STALE_VERSION_MARKERS:
+        pattern = r"(?<![\d.])" + re.escape(marker) + r"(?![\d.])"
+        if re.search(pattern, text):
+            found.append(marker)
+    return found
+
 SCAN_EXTENSIONS = {".py", ".bat", ".sh", ".md", ".json", ".yaml", ".yml", ".toml", ".txt"}
 SCAN_PATHS = [
     REPO_ROOT / "core",
@@ -48,7 +66,7 @@ SCAN_PATHS = [
     REPO_ROOT / "analytics.py",
     REPO_ROOT / "migrate_project.py",
     REPO_ROOT / "README.md",
-    REPO_ROOT / "UPGRADE_PLAN.md",
+    REPO_ROOT / "docs" / "UPGRADE_PLAN_v2.md",
     REPO_ROOT / "CHANGELOG.md",
 ]
 
@@ -236,10 +254,9 @@ def main() -> int:
         fail(f"could not cross-check scaffold declarations against catalog: {exc}", errors)
 
     # -- 14. generated starter-version strings use canonical version --------
-    stale_version_markers = ("v2.1.1", "2.1.1", "V2.1.1")
     try:
         scaffold_text = SCAFFOLD_SUPPORT_PATH.read_text(encoding="utf-8")
-        found_stale = [m for m in stale_version_markers if m in scaffold_text]
+        found_stale = stale_version_markers_in(scaffold_text)
         if found_stale:
             for m in found_stale:
                 fail(f"stale version marker {m!r} still present in stack_scaffold.py", errors)
