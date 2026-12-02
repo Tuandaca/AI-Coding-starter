@@ -91,7 +91,7 @@ generated project README.
 |---|---|
 | Total unit tests | 620 (stdlib unittest + PyYAML/jsonschema, offline) |
 | Test suite result | All passing (`Ran 620 tests ... OK`) |
-| Integration matrix | 38/38 PASS, catalog-derived (`python -m core.integration_test_matrix`) |
+| Integration matrix | 19/19 PASS, catalog-derived (`python -m core.integration_test_matrix`) |
 | Benchmarks | 4/4 PASS (`python -m core.benchmarks`) |
 | `compileall` | Passing |
 | `scripts/ci_consistency_check.py` | PASS |
