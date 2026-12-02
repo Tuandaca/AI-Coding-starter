@@ -125,6 +125,14 @@ jobs:
       - name: Install Python dependencies
         run: pip install -e .
 
+      # A Windows-specific npm install/build would catch path and file-locking
+      # bugs that the Linux scaffold job cannot see, so the cheapest Node
+      # bundle (Vite static build) runs here next to the .NET one.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -132,3 +140,6 @@ jobs:
 
       - name: Validate .NET scaffold on Windows
         run: python scripts/ci_validate_scaffolds.py --bundle dotnet-postgres
+
+      - name: Validate Node scaffold on Windows
+        run: python scripts/ci_validate_scaffolds.py --bundle react-static

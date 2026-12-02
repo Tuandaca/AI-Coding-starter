@@ -89,8 +89,9 @@ were written.
 
 - `tauri-react-sqlite` remains PARTIAL (metadata only, no Rust source) and is
   not covered by the scaffold gate.
-- `scaffolds-windows` validates only `dotnet-postgres`, so no npm install or
-  build runs on Windows.
+- `scaffolds-windows` validates `dotnet-postgres` plus `react-static` (npm
+  install + build), so only one of the six Node bundles exercises Windows; the
+  Next.js, Vue, NestJS, Expo and fullstack npm builds still run on Linux only.
 - GitHub reports that `actions/checkout@v4`, `setup-node@v4`,
   `setup-python@v5` and `setup-dotnet@v4` still target the Node 20 action
   runtime; functional, but worth bumping.
