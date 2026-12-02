@@ -184,10 +184,15 @@ the per-type sweep, once in the `RUNTIMES` sweep) — hence 19 = 14 + 5.
 2. ~~**Scaffold verification**~~ **DONE 2026-12-01** — see "Scaffold gate
    results". Scaffolds 10/10 PASS and the security audit is green (0 high /
    0 critical), so nothing needs a written risk acceptance.
-3. **CI run on Ubuntu + Windows**: confirm the `quality-gates`,
-   `scaffolds`, `scaffolds-windows` jobs and the CRLF/path-casing behaviour.
-   **Partially done 2026-12-01 — still needs a push.** Evidence gathered from
-   the GitHub API; nothing new was pushed.
+3. ~~**CI run on Ubuntu + Windows**~~ **DONE 2026-12-02.** Commits `2049752`
+   ((a) pipeline consolidation) and `c9814fc` ((b) ranking + team packs +
+   docs/CI) pushed to PR #5; run 46824477408 is **success** (6m29s) with
+   `test (ubuntu-latest, 3.11)`, `test (windows-latest, 3.11)`,
+   `quality-gates`, `scaffolds` and `scaffolds-windows` all green, and PR #5
+   now reports `CLEAN` / `MERGEABLE`. `scaffolds` logged `node-version: 22`,
+   10/10 bundles PASS and `SECURITY AUDIT PASSED` (moderate 3 for
+   `expo-supabase-mobile` and `nestjs-postgres`, high/critical 0). The notes
+   below are the 2026-12-01 pre-push evidence and are kept for the trail.
    - PR #5 (`fix/v2.2.1-release-remediation` → `master`) is OPEN and
      `MERGEABLE`, so a push triggers the `pull_request` run. The
      `push.branches` list does not name this branch, so a push alone (no PR)
@@ -225,8 +230,9 @@ the per-type sweep, once in the `RUNTIMES` sweep) — hence 19 = 14 + 5.
      (setup-node resolves the latest 22.x, ≥22.13); local dev stays on Node 26.
    - Remaining CI gap: `scaffolds-windows` only validates `dotnet-postgres`,
      so no npm install/build runs on Windows.
-   - Still unverified until a push: the Ubuntu `scaffolds` job with the bumped
-     templates (local run: 10/10 PASS) and `quality-gates` on CI.
+   - Verified by run 46824477408 (above): the Ubuntu `scaffolds` job with the
+     bumped templates (CI 10/10 PASS, matching the local run) and
+     `quality-gates` (benchmarks + integration matrix) on CI.
 4. ~~**Reconcile `FINAL_HARDENING_REPORT.md`**~~ **DONE 2026-12-01.** Marked as a
    historical V2.1.1 document with a banner listing every superseded fact
    (555 → 620 tests, M9/M10/M11 now implemented, FULL/PARTIAL instead of
