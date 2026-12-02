@@ -80,10 +80,11 @@ were written.
   `scripts/ci_consistency_check.py` PASSED, scaffolds 10/10 PASS, security
   audit passed (0 high, 0 critical; moderate 3 in Expo and Nest transitive
   dependencies).
-- CI: run 46825721239 on PR #5 (`50ed8fb`) — `test (ubuntu-latest)`,
+- CI: run 46856116911 on PR #5 (`3b2a930`) — `test (ubuntu-latest)`,
   `test (windows-latest)`, `quality-gates`, `scaffolds`,
   `scaffolds-windows` all green; `scaffolds` logged `node-version: 22`,
-  10/10 bundles PASS and `SECURITY AUDIT PASSED`.
+  10/10 bundles PASS and `SECURITY AUDIT PASSED`, and `scaffolds-windows`
+  logged `react-static: PASS` after a real npm install and Vite build.
 
 ## Known gaps
 
