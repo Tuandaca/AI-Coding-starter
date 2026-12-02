@@ -6,7 +6,7 @@ One-time, safe enhancement path for existing V1 projects:
     V1 project  →  detect  →  analyze  →  MigrationPlan  →  preview
         →  confirm  →  apply  →  .ai-coding-starter/
 
-Architecture (per UPGRADE_PLAN.md Section 6):
+Architecture (per docs/UPGRADE_PLAN_v2.md Section 6):
 
     migration detection
             ↓

@@ -10,22 +10,17 @@ Provides:
 from __future__ import annotations
 
 import hashlib
-import json
 import subprocess
-import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from core.state import build_resources_lock, ResourcesLock
-
 import yaml
 
-from core.spec import read_project_spec
-from core.state import read_resources_lock, ResourcesLock, write_resources_lock
-from core.catalog_loader import load_catalog, DEFAULT_CATALOG_DIR
-from core.resource_resolver import ResourceSelectionResult, resolve_resources
+from core.resource_paths import find_resource_source
+from core.resource_resolver import ResourceSelectionResult
+from core.state import ResourcesLock, build_resources_lock, read_resources_lock
 
 
 @dataclass
@@ -69,39 +64,20 @@ def compute_content_hash(path: Path) -> str:
 
 
 def compute_resource_hash(resource_root: Path, resource_type: str, resource_id: str) -> tuple[str, int]:
-    """Compute hash and size for a resource."""
-    type_dirs = {
-        "agent": "agents",
-        "skill": "skills",
-        "shared-module": "shared",
-        "workflow": "workflows",
-        "script": "scripts",
-        "rule": "rules",
-    }
-    type_dir = type_dirs.get(resource_type)
-    if not type_dir:
+    """Compute hash and size for a resource.
+
+    Uses the canonical layout in :mod:`core.resource_paths` so the lock hasher
+    and the materializer resolve the same source file (including the lowercase
+    ``skill.md`` on case-sensitive filesystems).
+    """
+    src = find_resource_source(resource_root, resource_type, resource_id)
+    if src is None:
         return "", 0
-
-    suffixes = {
-        "agent": ".md",
-        "skill": "/SKILL.md",
-        "shared-module": "",
-        "workflow": ".md",
-        "script": ".py",
-        "rule": ".md",
-    }
-    suffix = suffixes.get(resource_type, "")
-
-    if resource_type == "shared-module":
-        src = resource_root / type_dir / resource_id
-    elif resource_type == "skill":
-        src = resource_root / type_dir / resource_id / "SKILL.md"
+    if src.is_dir():
+        size = sum(f.stat().st_size for f in src.rglob("*") if f.is_file())
     else:
-        src = resource_root / type_dir / f"{resource_id}{suffix}"
-
-    if src.exists():
-        return compute_content_hash(src), sum(f.stat().st_size for f in src.rglob("*") if f.is_file()) if src.is_dir() else src.stat().st_size
-    return "", 0
+        size = src.stat().st_size
+    return compute_content_hash(src), size
 
 
 def build_resources_lock_with_hashes(
@@ -359,9 +335,15 @@ def verify_resources_lock(project_root: Path | str) -> dict[str, Any]:
     results = {"verified": [], "mismatched": [], "missing": [], "skipped": []}
 
     for r in lock.resources:
-        # Skip capability providers and agency agents (no bundled source)
-        if r.type == "capability-provider" or r.provenance.source == "agency-agents":
-            results["skipped"].append(r.id)
+        # Capability providers are runtime bindings, not files: nothing to hash.
+        if r.type == "capability-provider":
+            results["skipped"].append({"id": r.id, "reason": "capability-provider"})
+            continue
+        # Agency agents have no bundled file; their content hash lives in
+        # catalog/agency-agents.yaml under a different hash format. Report them
+        # explicitly instead of skipping them silently (P2-1).
+        if r.provenance.source == "agency-agents":
+            results["skipped"].append({"id": r.id, "reason": "agency-agent (no bundled source)"})
             continue
 
         content_hash, _ = compute_resource_hash(resources_root, r.type, r.id)
@@ -369,8 +351,6 @@ def verify_resources_lock(project_root: Path | str) -> dict[str, Any]:
             results["missing"].append(r.id)
         else:
             results["verified"].append(r.id)
-
-    return results
 
     return results
 
@@ -444,6 +424,10 @@ def cmd_verify_lock(project_root: str, **kwargs) -> int:
         print(f"Missing: {len(results['missing'])}")
         for m in results['missing']:
             print(f"  ? {m}")
+    if results['skipped']:
+        print(f"Skipped: {len(results['skipped'])} (no bundled source to hash)")
+        for s in results['skipped']:
+            print(f"  - {s['id']}: {s['reason']}")
     return 0 if not results['mismatched'] and not results['missing'] else 1
 
 

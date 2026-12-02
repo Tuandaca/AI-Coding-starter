@@ -39,3 +39,10 @@ temp/
 
 # Auto-generated scripts
 newProject.bat
+
+# Integration matrix output (written to a temp dir, but ignore any stray run)
+integration_test_results.json
+
+# Local dev environment / editable install artifacts
+.venv/
+*.egg-info/

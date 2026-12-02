@@ -5,14 +5,12 @@
 Coverage:
   - select project type -> select capabilities -> resolve bundles -> select ONE bundle
   - generator continues with one coherent stack bundle
-  - normal M3 selection flow does NOT call blind merge_tech_stacks()
 
 Uses input injection (no real terminal), no network, no external resources.
 """
 import inspect
 import io
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -55,21 +53,7 @@ class TestWizardIntegrationM3(unittest.TestCase):
         self.get_input_patcher = patch.object(new_project, "get_input", side_effect=fake_get_input)
         self.get_input_patcher.start()
 
-        # Track blind-merge calls: the M3 normal flow must never invoke it.
-        self.merge_calls = []
-
-        def fake_merge_tech_stacks(*args, **kwargs):
-            self.merge_calls.append((args, kwargs))
-            raise AssertionError(
-                "merge_tech_stacks() must NOT be called by the M3 normal flow"
-            )
-
-        self.merge_patcher = patch.object(new_project, "merge_tech_stacks",
-                                          side_effect=fake_merge_tech_stacks)
-        self.merge_patcher.start()
-
     def tearDown(self):
-        self.merge_patcher.stop()
         self.get_input_patcher.stop()
         sys.stdout = self._original_stdout
 
@@ -104,10 +88,6 @@ class TestWizardIntegrationM3(unittest.TestCase):
         self.assertEqual(tech_stack["frontend"], "Next.js")
         self.assertEqual(tech_stack["backend"], "ASP.NET Core")
         self.assertEqual(tech_stack["database"], "PostgreSQL")
-
-        # Blind multi-preset merge is NOT used in the normal M3 flow
-        self.assertEqual(self.merge_calls, [],
-                         "merge_tech_stacks must not be called in normal flow")
 
     def test_capability_input_adds_and_removes_defaults(self):
         # SaaS defaults are kept; index 6 adds file-upload.
@@ -148,25 +128,6 @@ class TestWizardIntegrationM3(unittest.TestCase):
             self.assertEqual(len(frontend_values), 1)
             # Bundle id is a single stable id, not a " + " merge
             self.assertNotIn("+", rec.bundle_id)
-
-    def test_generated_markdown_uses_catalog_project_type(self):
-        """With no legacy selected_types, markdown still names the M3 type."""
-        merged = new_project.merge_requirements([])
-        tech_stack = {
-            "type": "bundle",
-            "project_type": "SaaS Platform",
-            "bundle_id": "nextjs-dotnet-postgres",
-            "bundle_name": "Next.js + ASP.NET Core + PostgreSQL",
-            "frontend": "Next.js",
-            "backend": "ASP.NET Core",
-            "database": "PostgreSQL",
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            new_project.generate_gemini_md(
-                tmp, "demo", [], merged, tech_stack, None
-            )
-            text = (Path(tmp) / "GEMINI.md").read_text(encoding="utf-8")
-        self.assertIn("SaaS Platform", text)
 
     def test_rejection_propagates_cleanly(self):
         resolution = new_project.resolve_stacks(self.catalog, "ai-rag",

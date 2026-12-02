@@ -73,7 +73,7 @@ def build_golden_project(root: Path) -> None:
     write_project_spec(root, spec)
     write_state(root, state)
     write_resources_lock(root, lock)
-    render_portable_workspace(root, resource_selection, REPO_ROOT / "resources")
+    render_portable_workspace(root, lock, REPO_ROOT / "resources")
     render_all(root, spec, state, resources=resource_selection)
     scaffold_stack(root, "react-static", "demo")
     write_gitignore(root, "react-static")

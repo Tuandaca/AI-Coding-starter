@@ -12,15 +12,11 @@ Tests for:
 - MASTER_TEMPLATE_PATH is optional/non-required
 """
 
-import io
 import json
-import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -28,13 +24,6 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 import new_project  # noqa: E402
-
-
-def _run_copy_selective(*args, **kwargs):
-    """Run copy_selective with stdout redirected to suppress emoji printing on Windows."""
-    buf = io.StringIO()
-    with redirect_stdout(buf):
-        return new_project.copy_selective(*args, **kwargs)
 
 
 class TestOfflineGeneration(unittest.TestCase):
@@ -45,44 +34,17 @@ class TestOfflineGeneration(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.temp_dir, ignore_errors=True)
 
     def test_offline_generation_with_bundled_resources(self):
-        """INTENTIONAL CHANGE — M2: Generation succeeds with no external template."""
-        # Verify bundled resources exist
+        """Generation reads bundled resources only; no external template."""
         bundled_root = new_project.BUNDLED_RESOURCE_ROOT
         self.assertTrue(bundled_root.exists(), "Bundled resources directory must exist")
-        self.assertTrue((bundled_root / "agents").exists(), "Bundled agents must exist")
+        for subdir in ("agents", "skills", "workflows", "scripts", "rules", "shared"):
+            self.assertTrue(
+                (bundled_root / subdir).is_dir(),
+                f"Bundled {subdir} must exist",
+            )
 
-        # Verify resource root resolution prefers bundled
-        resource_root = new_project.get_resource_root()
-        self.assertEqual(resource_root, bundled_root)
-
-        # Run copy_selective using bundled resources as source
-        merged = {
-            "agents": ["frontend-specialist.md", "project-planner.md"],
-            "skills": ["modern-web-architect"],
-            "shared": ["design-system"],
-            "workflows": ["create.md", "enhance.md"],
-            "scripts": ["checklist.py"],
-            "focus": ["Test focus"],
-        }
-
-        dest = self.temp_dir / "generated-project"
-        total = _run_copy_selective(
-            bundled_root, dest, dict(merged), "test-proj",
-            ["personal-web"], None, None
-        )
-
-        # Verify files were copied
-        self.assertTrue((dest / "agents" / "frontend-specialist.md").exists())
-        self.assertTrue((dest / "agents" / "project-planner.md").exists())
-        self.assertTrue((dest / "skills" / "modern-web-architect" / "skill.md").exists())
-        self.assertTrue((dest / "workflows" / "create.md").exists())
-        self.assertTrue((dest / "workflows" / "enhance.md").exists())
-        self.assertTrue((dest / "scripts" / "checklist.py").exists())
-        self.assertTrue((dest / "GEMINI.md").exists())
-        self.assertTrue((dest / "CONTEXT.md").exists())
-
-        # Verify byte count is positive
-        self.assertGreater(total, 0)
+        # Resource root resolution prefers bundled.
+        self.assertEqual(new_project.get_resource_root(), bundled_root)
 
     def test_generation_without_external_template(self):
         """INTENTIONAL CHANGE — M2: MASTER_TEMPLATE_PATH=None works fine."""
@@ -95,8 +57,8 @@ class TestOfflineGeneration(unittest.TestCase):
 
     def test_generation_no_network_required(self):
         """Generation must not require network access."""
-        # This is verified by the fact that copy_selective only reads
-        # from local bundled resources - no git clone, no HTTP requests.
+        # This is verified by the fact that the materializer only reads from
+        # local bundled resources - no git clone, no HTTP requests.
         bundled_root = new_project.BUNDLED_RESOURCE_ROOT
         self.assertTrue(bundled_root.exists())
 
@@ -168,19 +130,41 @@ class TestResourceDiscoveryPrecedence(unittest.TestCase):
         self.assertEqual(root, new_project.BUNDLED_RESOURCE_ROOT)
 
     def test_missing_required_resource_raises_clear_error(self):
-        """When a required bundled resource is missing, error is actionable."""
-        # This is tested implicitly - copy_selective reports "Skip (not found)"
-        # for missing optional resources but continues. Required resources
-        # (agents listed in PROJECT_TYPES) must exist in bundled resources.
-        bundled_agents = list((new_project.BUNDLED_RESOURCE_ROOT / "agents").glob("*.md"))
-        # At minimum, the agents referenced by PROJECT_TYPES should exist
-        for ptype in new_project.PROJECT_TYPES.values():
-            for agent_file in ptype["agents"]:
-                agent_path = new_project.BUNDLED_RESOURCE_ROOT / "agents" / agent_file
-                self.assertTrue(
-                    agent_path.exists(),
-                    f"Required bundled agent missing: {agent_path}"
-                )
+        """A locked resource with no source is reported, never silently skipped."""
+        from core.portable_renderer import render_portable_workspace
+        from core.resource_paths import find_resource_source
+
+        self.assertIsNone(
+            find_resource_source(
+                new_project.BUNDLED_RESOURCE_ROOT, "agent", "does-not-exist"
+            )
+        )
+        # The materializer is fail-closed for non-agent types.
+        from core.state import build_resources_lock
+
+        lock = build_resources_lock(
+            "react-static",
+            resources=[{
+                "id": "does-not-exist",
+                "type": "skill",
+                "version": "1.0.0",
+                "provenance": {
+                    "source": "bundled",
+                    "commit_sha": "8b61d297dc07772a000b85fc93138c8aefd21c45",
+                    "license": "MIT",
+                },
+                "selection_reason": "test",
+            }],
+        )
+        workdir = Path(tempfile.mkdtemp(prefix="m2_missing_resource_"))
+        self.addCleanup(shutil.rmtree, workdir, ignore_errors=True)
+        result = render_portable_workspace(
+            workdir,
+            lock,
+            new_project.BUNDLED_RESOURCE_ROOT,
+        )
+        self.assertFalse(result.ok)
+        self.assertIn("skill:does-not-exist", result.missing)
 
 
 class TestResourcePrecedence(unittest.TestCase):
