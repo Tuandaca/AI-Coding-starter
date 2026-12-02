@@ -17,7 +17,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from core.catalog_loader import load_catalog
-from core.resolver import PROFILE_RANK, resolve
+from core.resolver import resolve
 
 CATALOG_DIR = REPO_ROOT / "catalog"
 
@@ -54,22 +54,19 @@ class TestDeterminism(unittest.TestCase):
                     self.assertEqual([b.matched_capabilities for b in first.bundles],
                                      [b.matched_capabilities for b in other.bundles])
 
-    def test_ranking_is_stable_and_tie_broken_by_id(self):
+    def test_ranking_is_stable_and_follows_declared_order(self):
         # backend-api with no capabilities: all candidate bundles have coverage 0,
-        # so order is determined by profile rank then bundle id.
+        # so order is the project type's declared recommendation order
+        # (example_bundles), never alphabetical bundle id.
         result = resolve("backend-api", [], self.catalog)
         self.assertTrue(result.ok)
         ids = [b.bundle_id for b in result.bundles]
-        # With zero coverage everywhere, ranking is profile rank then bundle id.
-        expected = sorted(
-            ids,
-            key=lambda i: (
-                PROFILE_RANK.get(self.catalog.stack_bundles[i].profile,
-                                 len(PROFILE_RANK)),
-                i,
-            ),
-        )
-        self.assertEqual(ids, expected)
+        declared = [
+            str(b) for b in self.catalog.project_types["backend-api"].example_bundles
+        ]
+        # Declared bundles first, in declared order; unlisted ones after.
+        self.assertEqual(ids[:len(declared)], declared)
+        self.assertEqual(ids[len(declared):], sorted(ids[len(declared):]))
 
     def test_no_set_iteration_or_random_dependence(self):
         """Resolver result must be a pure function of its inputs."""

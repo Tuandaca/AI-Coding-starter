@@ -115,11 +115,12 @@ def get_specialist_by_id(specialists: list[SpecialistAgent], agent_id: str) -> O
     return None
 
 
-# Team Pack Definitions (aligned with UPGRADE_PLAN.md M6)
+# Team Pack Definitions (aligned with docs/UPGRADE_PLAN_v2.md M6)
 TEAM_PACKS = {
     "startup-mvp": {
         "name": "Startup MVP",
         "description": "Rapid MVP delivery with core team + key specialists",
+        "phase": "greenfield",
         "core": [
             "engineering-senior-developer",
             "engineering-software-architect",
@@ -135,7 +136,9 @@ TEAM_PACKS = {
             "testing-api-tester",
             "product-sprint-prioritizer",
         ],
-        "activation_triggers": ["saas", "e-commerce", "fullstack-application"],
+        # Greenfield is the default for EVERY project type: a brand-new project
+        # needs MVP delivery, never bug-fix/refactor maintenance packs.
+        "activation_triggers": ["all"],
     },
     "production-feature": {
         "name": "Production Feature",
@@ -247,14 +250,59 @@ def get_pack(pack_id: str) -> Optional[dict]:
     return TEAM_PACKS.get(pack_id)
 
 
-def get_packs_for_project_type(project_type: str) -> list[str]:
-    """Get recommended team packs for a project type."""
+# ---------------------------------------------------------------------------
+# Phase-aware pack policy
+# ---------------------------------------------------------------------------
+# A greenfield project (any phase before production) must default to the
+# greenfield pack. Maintenance/bug packs lead only once the project is already
+# in production/maintenance. Phase values come from state.yaml (core/state.py
+# VALID_PHASES). This table is the single ordering source: the first entry is
+# what the wizard selects when the user presses Enter.
+GREENFIELD_PACKS = ("startup-mvp",)
+
+PHASE_PACK_PRIORITY = {
+    "not-started": GREENFIELD_PACKS,
+    "planning": GREENFIELD_PACKS + ("production-feature",),
+    "architecture": GREENFIELD_PACKS + ("production-feature",),
+    "development": GREENFIELD_PACKS + ("production-feature",),
+    "testing": GREENFIELD_PACKS + ("production-feature",),
+    "staging": GREENFIELD_PACKS + ("production-feature",),
+    "production": ("incident-fix", "production-feature") + GREENFIELD_PACKS,
+    "maintenance": (
+        "bug-fix",
+        "refactor",
+        "security-audit",
+    ) + GREENFIELD_PACKS,
+}
+
+
+def _applicable_packs(project_type: str) -> list[str]:
+    """Packs whose activation triggers match the project type, in declared order."""
     packs = []
     for pack_id, pack in TEAM_PACKS.items():
         triggers = pack.get("activation_triggers", [])
         if "all" in triggers or project_type in triggers:
             packs.append(pack_id)
     return packs
+
+
+def get_packs_for_project_type(project_type: str, phase: str = "planning") -> list[str]:
+    """Get recommended team packs for a project type, phase-aware.
+
+    Greenfield phases always lead with the greenfield pack (``startup-mvp``);
+    production/maintenance phases lead with their maintenance packs while the
+    greenfield pack stays available. The first entry is what the wizard picks
+    when the user presses Enter, so it must never be a bug-fix/refactor pack
+    for a new project.
+    """
+    applicable = _applicable_packs(project_type)
+    phase_order = PHASE_PACK_PRIORITY.get(phase, PHASE_PACK_PRIORITY["planning"])
+
+    ordered: list[str] = []
+    for pack_id in tuple(phase_order) + tuple(applicable):
+        if pack_id in applicable and pack_id not in ordered:
+            ordered.append(pack_id)
+    return ordered
 
 
 def get_core_team(specialists: list[SpecialistAgent]) -> list[SpecialistAgent]:

@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
 
+# The repository default for GITHUB_TOKEN is read-only, so publishing a release
+# needs an explicit write scope. Keep the gate itself read-only.
+permissions:
+  contents: read
+
 jobs:
   release-gate:
     uses: ./.github/workflows/release-validation.yml
@@ -15,15 +20,32 @@ jobs:
   publish-release:
     needs: release-gate
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # The release body is the versioned notes file, so the text is reviewed in
+      # the PR that bumps VERSION instead of being generated at publish time.
+      # Resolve it by tag name and fall back to generated notes if a tag has no
+      # notes file, so a missing doc cannot block a release.
+      - name: Resolve release notes
+        id: notes
+        run: |
+          path="docs/RELEASE_NOTES_${GITHUB_REF_NAME}.md"
+          if [ -f "$path" ]; then
+            echo "path=$path" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No release notes at $path; falling back to generated notes"
+          fi
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: Release ${{ github.ref_name }}
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.path }}
+          generate_release_notes: ${{ steps.notes.outputs.path == '' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

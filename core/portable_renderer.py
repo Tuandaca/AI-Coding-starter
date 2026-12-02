@@ -19,34 +19,20 @@ are emitted here; runtime adaptation belongs to the adapter layer.
 
 from __future__ import annotations
 
+import json
 import shutil
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
 from core.domain.contracts.project_state import ProjectSpec
+from core.resource_paths import find_resource_source, workspace_relpath
 from core.resource_resolver import ResourceSelection, ResourceSelectionResult
-from core.state import ProjectState, ResourcesLock
+from core.state import LockedResource, ProjectState, ResourcesLock
 
-
-# Canonical resource type -> directory name under .ai-workspace/.
-WORKSPACE_SUBDIR = {
-    "agent": "agents",
-    "skill": "skills",
-    "shared-module": "shared",
-    "workflow": "workflows",
-    "script": "scripts",
-    "rule": "rules",
-}
-
-# Source file/suffix used to materialize each resource type from resources/.
-RESOURCE_SOURCE_SUFFIX = {
-    "agent": ".md",
-    "skill": "/SKILL.md",
-    "shared-module": "",      # copied as a directory tree
-    "workflow": ".md",
-    "script": ".py",
-    "rule": ".md",
-}
+DEFAULT_AGENCY_CATALOG = (
+    Path(__file__).resolve().parent.parent / "catalog" / "agency-agents.yaml"
+)
 
 
 def _bullet_list(items, prefix="- ") -> str:
@@ -59,8 +45,14 @@ def render_agents_md(
     spec: ProjectSpec,
     active_agents: Optional[list[ResourceSelection]] = None,
     active_skills: Optional[list[ResourceSelection]] = None,
+    workspace_dirs: Optional[list[str]] = None,
 ) -> str:
-    """Portable AGENTS.md derived from project.yaml (+ active resources)."""
+    """Portable AGENTS.md derived from project.yaml (+ active resources).
+
+    ``workspace_dirs`` restricts the listed ``.ai-workspace/`` directories to
+    the ones actually materialized, so AGENTS.md never promises a directory
+    that does not exist.
+    """
     lines = [
         "# AGENTS.md",
         "",
@@ -90,17 +82,31 @@ def render_agents_md(
         lines.append(f"- **Team Pack**: {spec.team_pack}")
     if spec.specialists:
         lines.append(f"- **Specialists**: {', '.join(str(s) for s in spec.specialists)}")
+    workspace_descriptions = {
+        "agents": "active agents",
+        "skills": "active skills",
+        "workflows": "active workflows",
+        "rules": "active rules",
+        "shared": "shared modules",
+        "scripts": "active scripts",
+    }
+    listed_dirs = (
+        [d for d in workspace_descriptions if d in workspace_dirs]
+        if workspace_dirs is not None
+        else list(workspace_descriptions)
+    )
     lines += [
         "",
         "## Portable AI Workspace",
         "",
         "- Activated portable resources live under ``.ai-workspace/``:",
-        "  - ``.ai-workspace/agents/``   active agents",
-        "  - ``.ai-workspace/skills/``   active skills",
-        "  - ``.ai-workspace/workflows/`` active workflows",
-        "  - ``.ai-workspace/rules/``    active rules",
-        "  - ``.ai-workspace/shared/``   shared modules",
-        "  - ``.ai-workspace/scripts/``  active scripts",
+    ]
+    for dirname in listed_dirs:
+        lines.append(
+            f"  - ``.ai-workspace/{dirname}/``"
+            f"   {workspace_descriptions[dirname]}"
+        )
+    lines += [
         "- Runtime adapters derive vendor-specific files from this workspace.",
         "",
     ]
@@ -271,99 +277,134 @@ def _copy_tree(src: Path, dst: Path) -> int:
     return total
 
 
+@dataclass(frozen=True)
+class WorkspaceMaterialization:
+    """Outcome of materializing a resources.lock into ``.ai-workspace/``.
+
+    ``missing`` is fail-closed: a locked materializable resource whose source
+    cannot be found (and which is not a generatable agent) is reported instead
+    of being silently dropped. ``workspace_dirs`` lists the
+    ``.ai-workspace/`` subdirectories that actually received a file.
+    """
+
+    written: list[Path] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
+    workspace_dirs: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.missing
+
+
+def _load_agency_metadata(catalog_path: Optional[Path | str]) -> dict[str, dict]:
+    """Load Agency agent metadata keyed by id (name/description/division)."""
+    path = Path(catalog_path) if catalog_path else DEFAULT_AGENCY_CATALOG
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    agents = data.get("agents") if isinstance(data, dict) else None
+    if not isinstance(agents, list):
+        return {}
+    return {
+        str(agent.get("id")): agent
+        for agent in agents
+        if isinstance(agent, dict) and agent.get("id")
+    }
+
+
 def render_portable_workspace(
     dest_dir: Path | str,
-    resource_selection: ResourceSelectionResult,
+    lock: ResourcesLock,
     resources_root: Path | str,
-) -> list[Path]:
-    """Materialize every active portable resource into ``.ai-workspace/``.
+    agency_catalog: Optional[Path | str] = None,
+) -> WorkspaceMaterialization:
+    """Materialize ``resources.lock`` into ``.ai-workspace/``.
 
-    Invariant (§10): every locked active resource that has a filesystem
-    representation gets a corresponding file under ``.ai-workspace/``.
-    Resource types with no filesystem representation are skipped.
+    The lock is the single source of truth: no separate resource selection is
+    consulted, so what is locked is exactly what is materialized (invariant:
+    LOCKED ACTIVE -> MATERIALIZED for every resource type with a filesystem
+    representation).
 
-    Returns the list of written paths.
+    Bundled resources are copied from ``resources_root``; Agency agents have no
+    bundled source and are generated from lock + ``catalog/agency-agents.yaml``
+    metadata. Anything else that cannot be materialized is reported in
+    ``missing`` rather than skipped silently.
     """
     dest = Path(dest_dir)
     workspace = dest / ".ai-workspace"
     resources_root = Path(resources_root)
+    agency_meta = _load_agency_metadata(agency_catalog)
     written: list[Path] = []
+    missing: list[str] = []
+    dirs: set[str] = set()
 
-    type_to_source_dir = {
-        "agent": "agents",
-        "skill": "skills",
-        "shared-module": "shared",
-        "workflow": "workflows",
-        "script": "scripts",
-        "rule": "rules",
-    }
-
-    for res in resource_selection.resources:
-        rtype = res.type
-        rid = res.id
-        source_dir_name = type_to_source_dir.get(rtype)
-        if source_dir_name is None:
-            # No filesystem representation for this type; skip.
+    for res in lock.resources:
+        rel = workspace_relpath(res.type, res.id)
+        if rel is None:
+            # No filesystem representation for this type (e.g.
+            # capability-provider); nothing to materialize.
             continue
 
-        suffix = RESOURCE_SOURCE_SUFFIX.get(rtype, "")
-        src_dir = resources_root / source_dir_name
-
-        if rtype == "shared-module":
-            # Copy the whole shared module directory tree.
-            src = src_dir / rid
-            dst = workspace / WORKSPACE_SUBDIR[rtype] / rid
-            bytes_copied = _copy_tree(src, dst)
-            if bytes_copied > 0:
+        dst = workspace / rel
+        src = find_resource_source(resources_root, res.type, res.id)
+        if src is not None:
+            copied = _copy_tree(src, dst) if src.is_dir() else _copy_file(src, dst)
+            if copied > 0:
                 written.append(dst)
+                dirs.add(rel.parts[0])
+            else:
+                missing.append(f"{res.type}:{res.id}")
             continue
 
-        if rtype == "skill":
-            src = src_dir / rid / "SKILL.md"
-            dst = workspace / WORKSPACE_SUBDIR[rtype] / rid / "SKILL.md"
-        else:
-            src = src_dir / f"{rid}{suffix}"
-            dst = workspace / WORKSPACE_SUBDIR[rtype] / f"{rid}{suffix}"
-
-        bytes_copied = _copy_file(src, dst)
-        if bytes_copied > 0:
-            written.append(dst)
-        elif rtype == "agent":
+        if res.type == "agent":
             # Agency agents have no bundled source file; materialize them from
-            # their registry metadata so the portable workspace always contains
-            # the actual active agent content (no phantom resources, §10).
-            generated = _generate_agent_md(res)
-            if generated:
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.write_text(generated, encoding="utf-8")
-                written.append(dst)
+            # lock + catalog metadata so AGENTS.md never promises an agent the
+            # workspace does not contain.
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(
+                _generate_agent_md(res, agency_meta.get(res.id)), encoding="utf-8"
+            )
+            written.append(dst)
+            dirs.add(rel.parts[0])
+            continue
 
-    return written
+        missing.append(f"{res.type}:{res.id}")
+
+    return WorkspaceMaterialization(
+        written=written, missing=missing, workspace_dirs=sorted(dirs)
+    )
 
 
-def _generate_agent_md(res: ResourceSelection) -> Optional[str]:
-    """Generate a portable agent markdown from a selection's metadata."""
+def _generate_agent_md(
+    res: LockedResource, meta: Optional[dict] = None
+) -> str:
+    """Generate a portable agent markdown from lock + catalog metadata."""
+    meta = meta or {}
+    name = str(meta.get("name") or res.id)
+    description = str(meta.get("description") or "")
+    division = str(meta.get("division") or "")
     lines = [
         "---",
         f"name: {res.id}",
-        f"description: {res.description or res.id}",
+        f"description: {description or res.id}",
     ]
-    if res.division:
-        lines.append(f"division: {res.division}")
-    if res.score:
-        lines.append(f"score: {res.score}")
+    if division:
+        lines.append(f"division: {division}")
     lines += [
         "---",
         "",
-        f"# {res.name or res.id}",
+        f"# {name}",
         "",
-        f"> Portable agent activated for the project.",
+        "> Portable agent activated for the project.",
         f"> Type: agent | ID: {res.id}",
     ]
     if res.selection_reason:
         lines += ["", f"Selection reason: {res.selection_reason}", ""]
-    if res.description:
-        lines += ["", res.description, ""]
+    if description:
+        lines += ["", description, ""]
     return "\n".join(lines) + "\n"
 
 
@@ -375,18 +416,25 @@ def render_all(
     last_session_summary: Optional[str] = None,
     last_session_next_steps: Optional[list[str]] = None,
     resources: Optional[ResourceSelectionResult] = None,
+    workspace_dirs: Optional[list[str]] = None,
 ) -> list[Path]:
     """Render all derived Markdown files into ``dest_dir`` (project root).
 
     Derived files live at the project root, while canonical state lives in
     ``.ai-coding-starter/``. When ``resources`` is provided, AGENTS.md lists
-    the active agents and skills.
+    the active agents and skills. ``workspace_dirs`` limits the advertised
+    ``.ai-workspace/`` directories to the ones actually materialized.
     """
     dest = Path(dest_dir)
     active_agents = resources.agents if resources else None
     active_skills = [r for r in resources.resources if r.type == "skill"] if resources else None
     files = {
-        "AGENTS.md": render_agents_md(spec, active_agents=active_agents, active_skills=active_skills),
+        "AGENTS.md": render_agents_md(
+            spec,
+            active_agents=active_agents,
+            active_skills=active_skills,
+            workspace_dirs=workspace_dirs,
+        ),
         "CONTEXT.md": render_context_md(spec, state),
         "DECISIONS.md": render_decisions_md(),
         "HANDOFF.md": render_handoff_md(

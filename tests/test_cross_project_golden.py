@@ -187,7 +187,7 @@ def build_golden_project(root, project_type_id, capabilities, stack_bundle_id):
     write_project_spec(root, spec)
     write_state(root, state)
     write_resources_lock(root, lock)
-    render_portable_workspace(root, resource_selection, RESOURCES_DIR)
+    render_portable_workspace(root, lock, RESOURCES_DIR)
     render_all(root, spec, state, resources=resource_selection)
     scaffold_stack(root, stack_bundle_id, "test-proj")
     write_gitignore(root, stack_bundle_id)
