@@ -8,8 +8,15 @@ on:
         required: true
         type: string
 
+# The release gate is the merge gate, reused, plus the release identity check.
+# Copying the steps here let the two drift apart (the copy was missing the npm
+# security audit, the quality gates and the Windows scaffold job), so a tag
+# could publish a commit that CI would have rejected.
 jobs:
-  release-gate:
+  ci-gate:
+    uses: ./.github/workflows/ci.yml
+
+  release-identity:
     runs-on: ubuntu-latest
 
     steps:
@@ -22,38 +29,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Install Python dependencies
-        run: pip install -e .
-
-      - name: Run compileall
-        run: python -m compileall -q core tests scripts new_project.py analytics.py migrate_project.py
-
-      - name: Run full unittest suite
-        run: python -m unittest discover -s tests -t .
-
-      - name: Run consistency and security checks
-        run: python scripts/ci_consistency_check.py
-
-      - name: Run runtime isolation tests
-        run: python -m unittest tests.test_runtime_isolation -v
-
-      - name: Run runtime switching tests
-        run: python -m unittest tests.test_runtime_switching -v
-
-      # Expo 58 / react-native 0.88 require Node ^22.13 || ^24.3 || ^26.
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-
-      - name: Validate all canonical FULL scaffolds
-        run: python scripts/ci_validate_scaffolds.py
 
       - name: Validate release identity (tag == VERSION)
         run: python scripts/ci_validate_release_identity.py ${{ inputs.ref }}

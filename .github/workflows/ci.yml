@@ -5,6 +5,9 @@ on:
     branches: [master, feat/final-resource-hardening, feat/v2.1-agency-integration, fix/v2.2.1-final-stabilization]
   pull_request:
     branches: [master, feat/final-resource-hardening]
+  # Reused by release-validation.yml so the release gate runs exactly the jobs
+  # that block a merge instead of a hand-maintained copy that can drift.
+  workflow_call:
 
 jobs:
   test:
