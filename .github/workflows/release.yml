@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
 
+# The repository default for GITHUB_TOKEN is read-only, so publishing a release
+# needs an explicit write scope. Keep the gate itself read-only.
+permissions:
+  contents: read
+
 jobs:
   release-gate:
     uses: ./.github/workflows/release-validation.yml
@@ -15,6 +20,8 @@ jobs:
   publish-release:
     needs: release-gate
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
