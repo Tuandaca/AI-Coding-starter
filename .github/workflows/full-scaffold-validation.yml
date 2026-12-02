@@ -34,3 +34,15 @@ jobs:
 
       - name: Validate all canonical FULL scaffolds
         run: python scripts/ci_validate_scaffolds.py
+
+      # The template package.json files live inline in core/stack_scaffold.py,
+      # so Dependabot cannot see them; this nightly run is the only scheduled
+      # signal that an advisory has appeared since the last pull request.
+      - name: Security audit Node FULL scaffolds (fail-closed)
+        run: python scripts/ci_security_audit.py
+
+      - name: Deterministic benchmarks
+        run: python -m core.benchmarks
+
+      - name: Catalog-derived integration matrix
+        run: python -m core.integration_test_matrix
