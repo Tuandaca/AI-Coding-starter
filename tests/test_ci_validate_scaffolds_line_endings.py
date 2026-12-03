@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Unit tests for the line-ending/BOM guard on generated scaffold output.
+
+Scope: ``scan_generated_scaffold`` and the wiring in ``validate_bundle``
+that fails a bundle before any build step runs when a generated file
+carries a UTF-8 BOM, lone CR line endings, or mixed CRLF/LF line
+endings.  No npm, no network, no subprocess, no real scaffolding --
+``scaffold_stack`` is patched to drop canned files into the temp root.
+"""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+for path in (REPO_ROOT, REPO_ROOT / "scripts"):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
+
+import ci_validate_scaffolds as validator  # noqa: E402
+
+
+class ScanGeneratedScaffoldTests(unittest.TestCase):
+    def test_clean_tree_returns_no_defects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "main.py").write_bytes(b"x = 1\ny = 2\n")
+            (root / "App.cs").write_bytes(b"using System;\r\nclass A {}\r\n")
+            self.assertEqual(validator.scan_generated_scaffold(root), [])
+
+    def test_bom_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "main.py").write_bytes(b"\xef\xbb\xbfx = 1\n")
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 1)
+            self.assertIn("main.py", defects[0])
+            self.assertIn("UTF-8 BOM at start of file", defects[0])
+
+    def test_mixed_crlf_lf_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Program.cs").write_bytes(b"using System;\r\nclass A {}\n")
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 1)
+            self.assertIn("Program.cs", defects[0])
+            self.assertIn("mixed line endings", defects[0])
+
+    def test_lone_cr_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "x.txt").write_bytes(b"a\rb\rc\n")
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 1)
+            self.assertIn("lone CR", defects[0])
+
+    def test_binary_assets_are_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x80\x81")
+            self.assertEqual(validator.scan_generated_scaffold(root), [])
+
+    def test_nested_files_are_scanned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nested = root / "src" / "api"
+            nested.mkdir(parents=True)
+            (nested / "routes.py").write_bytes(b"from .x import y\r\nz = 1\n")
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 1)
+            self.assertIn("src/api/routes.py", defects[0])
+
+    def test_multiple_defective_files_all_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.py").write_bytes(b"\xef\xbb\xbfx = 1\n")
+            (root / "b.py").write_bytes(b"y = 2\r\nz = 3\n")
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 2)
+
+
+class ValidateBundleLineEndingGateTests(unittest.TestCase):
+    """validate_bundle must fail closed before running any build step."""
+
+    def setUp(self):
+        self._orig_registry = dict(validator.VALIDATION_REGISTRY)
+        # Empty step list: no subprocess, no toolchain required.
+        validator.VALIDATION_REGISTRY["react-static"] = []
+
+    def tearDown(self):
+        validator.VALIDATION_REGISTRY.clear()
+        validator.VALIDATION_REGISTRY.update(self._orig_registry)
+
+    def _patch_scaffold(self, writer):
+        def fake_scaffold(root, bundle_id, project_name):
+            writer(root)
+
+        return mock.patch.object(validator, "scaffold_stack", side_effect=fake_scaffold)
+
+    def test_defective_generated_file_fails_bundle(self):
+        def writer(root):
+            (root / "main.py").write_bytes(b"\xef\xbb\xbfx = 1\n")
+
+        with self._patch_scaffold(writer):
+            ok, message = validator.validate_bundle("react-static")
+        self.assertFalse(ok)
+        self.assertIn("line-ending/BOM defects", message)
+        self.assertIn("main.py", message)
+        self.assertIn("UTF-8 BOM", message)
+
+    def test_clean_generated_tree_runs_validation_steps(self):
+        def writer(root):
+            (root / "main.py").write_bytes(b"x = 1\n")
+
+        with self._patch_scaffold(writer):
+            ok, message = validator.validate_bundle("react-static")
+        self.assertTrue(ok, message)
+        self.assertIn("PASS", message)
+
+    def test_non_full_bundle_still_fails_closed(self):
+        ok, message = validator.validate_bundle("tauri-react-sqlite")
+        self.assertFalse(ok)
+
+
+if __name__ == "__main__":
+    unittest.main()

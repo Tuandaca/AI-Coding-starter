@@ -89,8 +89,8 @@ generated project README.
 
 | Item | Status |
 |---|---|
-| Total unit tests | 631 (stdlib unittest + PyYAML/jsonschema, offline) |
-| Test suite result | All passing (`Ran 631 tests ... OK`) |
+| Total unit tests | 639 (stdlib unittest + PyYAML/jsonschema, offline) |
+| Test suite result | All passing (`Ran 639 tests ... OK`) |
 | Integration matrix | 19/19 PASS, catalog-derived (`python -m core.integration_test_matrix`) |
 | Benchmarks | 4/4 PASS (`python -m core.benchmarks`) |
 | `compileall` | Passing |

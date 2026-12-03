@@ -28,8 +28,12 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
 
 from core.stack_scaffold import SCAFFOLD_SUPPORT, scaffold_stack, scaffold_support_for  # noqa: E402
+from ci_consistency_check import line_ending_issues  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Canonical validation registry.
@@ -204,6 +208,38 @@ def run_step_with_retry(
     return result
 
 
+def scan_generated_scaffold(root: Path) -> list[str]:
+    """Return line-ending / BOM defects found in a generated scaffold tree.
+
+    Every text file under ``root`` is read as bytes and checked with the
+    same rules as :func:`ci_consistency_check.line_ending_issues`: a leading
+    UTF-8 BOM, lone CR line endings, or a mix of CRLF and LF inside one
+    file.  Binary assets (files that are not valid UTF-8) are skipped so
+    images and other non-text files never produce false positives.
+
+    The returned list contains one ``"<relative path>: <defects>"`` entry
+    per offending file.  An empty list means the generated tree is clean.
+    """
+    defects: list[str] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            continue
+        try:
+            raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue  # binary asset
+        issues = line_ending_issues(raw)
+        if issues:
+            defects.append(
+                f"{path.relative_to(root).as_posix()}: " + "; ".join(issues)
+            )
+    return defects
+
+
 def validate_bundle(bundle_id: str) -> tuple[bool, str]:
     """Validate one FULL bundle.  Returns (ok, message)."""
     if scaffold_support_for(bundle_id) != "full":
@@ -214,6 +250,14 @@ def validate_bundle(bundle_id: str) -> tuple[bool, str]:
     scaffold_root = Path(tempfile.mkdtemp(prefix=f"validate-{bundle_id}-"))
     try:
         scaffold_stack(scaffold_root, bundle_id, VALIDATION_PROJECT_NAME)
+        line_ending_defects = scan_generated_scaffold(scaffold_root)
+        if line_ending_defects:
+            preview = "; ".join(line_ending_defects[:5])
+            if len(line_ending_defects) > 5:
+                preview += f"; ... ({len(line_ending_defects)} total)"
+            return False, (
+                f"{bundle_id}: generated scaffold has line-ending/BOM defects: {preview}"
+            )
         for cwd_rel, argv in VALIDATION_REGISTRY[bundle_id]:
             code, out, err = run_step_with_retry(scaffold_root, cwd_rel, argv)
             if code != 0:
