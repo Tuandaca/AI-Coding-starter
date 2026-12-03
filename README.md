@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Tests: 620 passing](https://img.shields.io/badge/tests-620%20passing-brightgreen.svg)]()
+[![Tests: 631 passing](https://img.shields.io/badge/tests-631%20passing-brightgreen.svg)]()
 
 ---
 
@@ -406,8 +406,9 @@ MIT License — see [LICENSE](LICENSE).
 | **Resource Lock & Upstream Sync** (SHA256, git sync, 4 CLI) | ✅ Complete | — |
 | **JSON Schema Validation** (Draft-07) | ✅ Complete | — |
 | **Quality Gates** (benchmarks, integration matrix) | ✅ Complete | — |
+| **Scaffold CI validation** (npm install retry/backoff, fail-closed) | ✅ Complete | 11 |
 | **Documentation** (3 guides) | ✅ Complete | — |
-| **TOTAL** | ✅ **620 tests passing** | **620** |
+| **TOTAL** | ✅ **631 tests passing** | **631** |
 
 ---
 
