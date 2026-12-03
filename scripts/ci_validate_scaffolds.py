@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -100,6 +101,39 @@ VALIDATION_REGISTRY: dict[str, list[ValidationStep]] = {
     ],
 }
 
+# ---------------------------------------------------------------------------
+# Retry policy for transient registry/network failures.
+#
+# Only ``npm install`` is retried: registry CDN hiccups (a tarball 404, a
+# dropped connection, a 5xx or a rate limit) are not evidence that the bundle
+# is broken.  Retries are bounded and only triggered by an explicit transient
+# marker -- every other failure, and any exhausted retry budget, still fails
+# the bundle (fail closed).
+# ---------------------------------------------------------------------------
+
+RETRYABLE_COMMANDS: frozenset[tuple[str, ...]] = frozenset({("npm", "install")})
+RETRY_ATTEMPTS = 3
+RETRY_BASE_DELAY_SECONDS = 2.0
+
+TRANSIENT_MARKERS: tuple[str, ...] = (
+    "econnreset",
+    "etimedout",
+    "esockettimedout",
+    "eai_again",
+    "enotfound",
+    "enetunreach",
+    "econnrefused",
+    "socket hang up",
+    "network error",
+    "network aborted",
+    "429 too many requests",
+    "502 bad gateway",
+    "503 service unavailable",
+    "504 gateway timeout",
+    # Registry CDN can transiently serve 404 for a tarball that does exist.
+    "404 not found",
+)
+
 # Project name used when generating scaffolds for validation.  ``ci-test``
 # deliberately exercises the identifier-normalization layer (hyphens, dots,
 # etc. must not leak into C# namespaces, npm names, etc.).
@@ -124,6 +158,52 @@ def run_step(scaffold_root: Path, cwd_rel: str, argv: list[str]) -> tuple[int, s
     return proc.returncode, proc.stdout, proc.stderr
 
 
+def is_retryable_step(argv: list[str]) -> bool:
+    """True when a step may be retried after a transient failure.
+
+    Matches on the command prefix so extra flags keep the retry policy.
+    """
+    return tuple(argv[:2]) in RETRYABLE_COMMANDS
+
+
+def is_transient_failure(output: str) -> bool:
+    """True when step output looks like a temporary registry/network error."""
+    lowered = output.lower()
+    return any(marker in lowered for marker in TRANSIENT_MARKERS)
+
+
+def run_step_with_retry(
+    scaffold_root: Path,
+    cwd_rel: str,
+    argv: list[str],
+    *,
+    sleep=time.sleep,
+) -> tuple[int, str, str]:
+    """Run a step, retrying retryable ones with exponential backoff.
+
+    The step passes only when a run returns 0.  A non-retryable step, a
+    non-transient failure or an exhausted retry budget returns the failing
+    result unchanged, so validation stays fail closed.
+    """
+    attempts = RETRY_ATTEMPTS if is_retryable_step(argv) else 1
+    result = run_step(scaffold_root, cwd_rel, argv)
+
+    for attempt in range(2, attempts + 1):
+        code, out, err = result
+        if code == 0 or not is_transient_failure(f"{out}\n{err}"):
+            break
+        delay = RETRY_BASE_DELAY_SECONDS * (2 ** (attempt - 2))
+        print(
+            f"  transient failure in {' '.join(argv)} ({cwd_rel}); "
+            f"retry {attempt}/{attempts} in {delay:g}s",
+            flush=True,
+        )
+        sleep(delay)
+        result = run_step(scaffold_root, cwd_rel, argv)
+
+    return result
+
+
 def validate_bundle(bundle_id: str) -> tuple[bool, str]:
     """Validate one FULL bundle.  Returns (ok, message)."""
     if scaffold_support_for(bundle_id) != "full":
@@ -135,7 +215,7 @@ def validate_bundle(bundle_id: str) -> tuple[bool, str]:
     try:
         scaffold_stack(scaffold_root, bundle_id, VALIDATION_PROJECT_NAME)
         for cwd_rel, argv in VALIDATION_REGISTRY[bundle_id]:
-            code, out, err = run_step(scaffold_root, cwd_rel, argv)
+            code, out, err = run_step_with_retry(scaffold_root, cwd_rel, argv)
             if code != 0:
                 tail = (err or out or "").strip()[-800:]
                 return False, f"{bundle_id}: step {' '.join(argv)} failed in {cwd_rel}\\n{tail}"
