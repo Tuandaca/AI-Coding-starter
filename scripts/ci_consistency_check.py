@@ -15,12 +15,17 @@ Checks:
   * catalog/resource-requirements.yaml does not list an unregistered project
     type (orphan requirements, e.g. the former game-dev entry)
   * VERSION file exists and is non-empty
+  * every .py/.yml/.yaml file keeps a single line-ending style (all CRLF or
+    all LF) and carries no UTF-8 BOM, which is what silently corrupts
+    generated/checked-in source (e.g. the C# ``CS1002`` failures on files
+    that start with a BOM)
 
 Exits non-zero on any failure so CI fails.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import tomllib
@@ -57,6 +62,25 @@ def stale_version_markers_in(text: str) -> list[str]:
             found.append(marker)
     return found
 
+# Files whose line endings / BOM are load-bearing for interpreters and
+# YAML parsers.  The repository deliberately mixes whole-file CRLF and
+# whole-file LF, so only a *mixed* file (or a lone CR) is a defect.
+LINE_ENDING_SUFFIXES = {".py", ".yml", ".yaml"}
+LINE_ENDING_EXCLUDED_DIRS = {
+    ".git",
+    ".venv",
+    "venv",
+    "env",
+    "node_modules",
+    "__pycache__",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "dist",
+    "build",
+}
+UTF8_BOM = b"\xef\xbb\xbf"
+
 SCAN_EXTENSIONS = {".py", ".bat", ".sh", ".md", ".json", ".yaml", ".yml", ".toml", ".txt"}
 SCAN_PATHS = [
     REPO_ROOT / "core",
@@ -78,6 +102,34 @@ def fail(msg: str, errors: list[str]) -> None:
 
 def ok(msg: str) -> None:
     print(f"  [ok] {msg}")
+
+
+def line_ending_issues(raw: bytes) -> list[str]:
+    """Return the line-ending / BOM defects in ``raw`` file bytes.
+
+    ``raw`` is inspected as bytes on purpose: text-mode reads translate
+    CRLF to LF and would hide every defect this check exists to catch.
+    """
+    issues: list[str] = []
+    if raw.startswith(UTF8_BOM):
+        issues.append("UTF-8 BOM at start of file")
+    crlf = raw.count(b"\r\n")
+    lone_cr = raw.count(b"\r") - crlf
+    lone_lf = raw.count(b"\n") - crlf
+    if lone_cr:
+        issues.append(f"{lone_cr} lone CR (\\r) line ending(s)")
+    if crlf and lone_lf:
+        issues.append(f"mixed line endings ({crlf} CRLF + {lone_lf} LF)")
+    return issues
+
+
+def iter_line_ending_files(root: Path = REPO_ROOT):
+    """Yield source files whose line endings are guarded, skipping vendor dirs."""
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in LINE_ENDING_EXCLUDED_DIRS)
+        for name in sorted(filenames):
+            if Path(name).suffix.lower() in LINE_ENDING_SUFFIXES:
+                yield Path(dirpath) / name
 
 
 def main() -> int:
@@ -264,6 +316,28 @@ def main() -> int:
             ok("stack_scaffold.py uses canonical starter version (no stale v2.1.1 markers)")
     except OSError as exc:
         fail(f"could not scan stack_scaffold.py for stale versions: {exc}", errors)
+
+    # -- 15. line endings are consistent and no file starts with a BOM ------
+    guarded_files = list(iter_line_ending_files())
+    if not guarded_files:
+        fail("no .py/.yml/.yaml files found to check for line-ending defects", errors)
+    checked_defects = 0
+    for path in guarded_files:
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            checked_defects += 1
+            fail(f"could not read {path.relative_to(REPO_ROOT).as_posix()}: {exc}", errors)
+            continue
+        issues = line_ending_issues(raw)
+        if issues:
+            checked_defects += 1
+            fail(
+                f"{path.relative_to(REPO_ROOT).as_posix()}: " + "; ".join(issues),
+                errors,
+            )
+    if not checked_defects:
+        ok(f"scanned {len(guarded_files)} .py/.yml/.yaml files: single line-ending style, no BOM")
 
     print()
     if errors:
