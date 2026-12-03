@@ -102,7 +102,7 @@ generated project README.
 | Scaffold npm retry | `npm install` retried up to 3 attempts with backoff (2s, 4s) on transient registry errors; non-transient failures and exhausted retries still fail the bundle (`tests/test_ci_validate_scaffolds_retry.py`, 11 tests) |
 | CI: Node toolchain | Node 22 (Expo 58 / react-native 0.88 require >= 22.13) |
 | Release v2.3.0 | Published — [GitHub Release](https://github.com/Tuandaca/AI-Coding-starter/releases/tag/v2.3.0), body from `docs/RELEASE_NOTES_v2.3.0.md`, `publish-release` green (run 46859253916) |
-| Last CI run (`master`, `153d551`) | Run 46860625921 — success, all 5 jobs green (one transient npm tarball 404 on first attempt, green after rerun) |
+| Last CI run (`master`, `fd1e537`) | Run 47080679822 — success, all 5 jobs green (PR #6 merge commit — scaffold npm retry shipped) |
 | Scaffold validation on CI | 10/10 PASS; security audit 0 high / 0 critical (moderate 3: expo, nest) |
 
 ## Local verification caveat
