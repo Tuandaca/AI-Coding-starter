@@ -208,14 +208,84 @@ def run_step_with_retry(
     return result
 
 
-def scan_generated_scaffold(root: Path) -> list[str]:
-    """Return line-ending / BOM defects found in a generated scaffold tree.
+# Byte-order marks that mean a generated file is not the UTF-8 text every
+# interpreter and parser in this project expects.  UTF-16/32 text is mostly
+# NUL bytes, so it has to be rejected *before* the binary-asset test below
+# would otherwise treat it as an asset and skip it.
+NON_UTF8_BOMS = (
+    b"\x00\x00\xfe\xff",  # UTF-32 BE
+    b"\xff\xfe\x00\x00",  # UTF-32 LE
+    b"\xfe\xff",  # UTF-16 BE
+    b"\xff\xfe",  # UTF-16 LE
+)
 
-    Every text file under ``root`` is read as bytes and checked with the
-    same rules as :func:`ci_consistency_check.line_ending_issues`: a leading
+# Suffixes of files that are legitimately binary in a generated project
+# (images, fonts, archives, compiled artifacts).  Line-ending rules are
+# meaningless for them, so they are skipped instead of reported.
+BINARY_ASSET_SUFFIXES = frozenset(
+    {
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".webp",
+        ".avif",
+        ".ico",
+        ".icns",
+        ".bmp",
+        ".tif",
+        ".tiff",
+        ".psd",
+        ".svgz",
+        ".woff",
+        ".woff2",
+        ".ttf",
+        ".otf",
+        ".eot",
+        ".pdf",
+        ".zip",
+        ".gz",
+        ".tgz",
+        ".bz2",
+        ".7z",
+        ".xz",
+        ".tar",
+        ".br",
+        ".wasm",
+        ".jar",
+        ".class",
+        ".dll",
+        ".exe",
+        ".pdb",
+        ".so",
+        ".dylib",
+        ".sqlite",
+        ".sqlite3",
+        ".db",
+        ".mp3",
+        ".mp4",
+        ".webm",
+        ".mov",
+        ".wav",
+        ".ogg",
+    }
+)
+
+
+def scan_generated_scaffold(root: Path) -> list[str]:
+    """Return encoding / line-ending / BOM defects in a generated scaffold tree.
+
+    Every file under ``root`` is read as bytes and checked with the same
+    rules as :func:`ci_consistency_check.line_ending_issues`: a leading
     UTF-8 BOM, lone CR line endings, or a mix of CRLF and LF inside one
-    file.  Binary assets (files that are not valid UTF-8) are skipped so
-    images and other non-text files never produce false positives.
+    file.
+
+    The scan fails closed.  A file that cannot be read, that starts with a
+    UTF-16/UTF-32 BOM, or that does not decode as UTF-8 is reported as a
+    defect rather than skipped, so a generated source file in the wrong
+    encoding can never pass validation silently.  Only genuine binary
+    assets are skipped -- recognised by a known binary suffix or by NUL
+    bytes -- because CRLF/LF rules do not apply to them.
 
     The returned list contains one ``"<relative path>: <defects>"`` entry
     per offending file.  An empty list means the generated tree is clean.
@@ -224,19 +294,30 @@ def scan_generated_scaffold(root: Path) -> list[str]:
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
+        rel = path.relative_to(root).as_posix()
         try:
             raw = path.read_bytes()
-        except OSError:
+        except OSError as exc:
+            defects.append(f"{rel}: could not read file: {exc}")
             continue
+        if raw.startswith(NON_UTF8_BOMS):
+            defects.append(
+                f"{rel}: starts with a UTF-16/UTF-32 byte-order mark; "
+                "generated files must be UTF-8"
+            )
+            continue
+        if path.suffix.lower() in BINARY_ASSET_SUFFIXES or b"\x00" in raw:
+            continue  # binary asset
         try:
             raw.decode("utf-8")
-        except UnicodeDecodeError:
-            continue  # binary asset
+        except UnicodeDecodeError as exc:
+            defects.append(
+                f"{rel}: not valid UTF-8 text ({exc.reason} at byte {exc.start})"
+            )
+            continue
         issues = line_ending_issues(raw)
         if issues:
-            defects.append(
-                f"{path.relative_to(root).as_posix()}: " + "; ".join(issues)
-            )
+            defects.append(f"{rel}: " + "; ".join(issues))
     return defects
 
 
@@ -256,7 +337,8 @@ def validate_bundle(bundle_id: str) -> tuple[bool, str]:
             if len(line_ending_defects) > 5:
                 preview += f"; ... ({len(line_ending_defects)} total)"
             return False, (
-                f"{bundle_id}: generated scaffold has line-ending/BOM defects: {preview}"
+                f"{bundle_id}: generated scaffold has line-ending/BOM/encoding "
+                f"defects: {preview}"
             )
         for cwd_rel, argv in VALIDATION_REGISTRY[bundle_id]:
             code, out, err = run_step_with_retry(scaffold_root, cwd_rel, argv)

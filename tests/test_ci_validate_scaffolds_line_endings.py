@@ -5,8 +5,10 @@
 Scope: ``scan_generated_scaffold`` and the wiring in ``validate_bundle``
 that fails a bundle before any build step runs when a generated file
 carries a UTF-8 BOM, lone CR line endings, or mixed CRLF/LF line
-endings.  No npm, no network, no subprocess, no real scaffolding --
-``scaffold_stack`` is patched to drop canned files into the temp root.
+endings -- and when the file cannot be read or is not UTF-8 text at all.
+Genuine binary assets are still skipped.  No npm, no network, no
+subprocess, no real scaffolding -- ``scaffold_stack`` is patched to drop
+canned files into the temp root.
 """
 import sys
 import tempfile
@@ -62,6 +64,56 @@ class ScanGeneratedScaffoldTests(unittest.TestCase):
             (root / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x80\x81")
             self.assertEqual(validator.scan_generated_scaffold(root), [])
 
+    def test_non_utf8_text_file_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # cp1252 'e-acute': valid in no strict UTF-8 reader.
+            (root / "Program.cs").write_bytes(
+                b"using System;\r\n// caf" + bytes([0xE9]) + b"\r\n"
+            )
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 1)
+            self.assertIn("Program.cs", defects[0])
+            self.assertIn("not valid UTF-8", defects[0])
+
+    def test_utf16_encoded_file_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "main.py").write_bytes("x = 1\n".encode("utf-16"))
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 1)
+            self.assertIn("main.py", defects[0])
+            self.assertIn("UTF-16/UTF-32", defects[0])
+
+    def test_unreadable_file_is_reported_not_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "locked.py").write_bytes(b"x = 1\n")
+            real_read_bytes = Path.read_bytes
+
+            def fake_read_bytes(self, *args, **kwargs):
+                if self.name == "locked.py":
+                    raise OSError("permission denied")
+                return real_read_bytes(self, *args, **kwargs)
+
+            with mock.patch.object(Path, "read_bytes", fake_read_bytes):
+                defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 1)
+            self.assertIn("locked.py", defects[0])
+            self.assertIn("could not read file", defects[0])
+
+    def test_extensionless_binary_is_skipped_by_nul_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "asset-blob").write_bytes(bytes([0, 1, 2, 255, 0]))
+            self.assertEqual(validator.scan_generated_scaffold(root), [])
+
+    def test_binary_suffix_is_skipped_without_nul_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "font.woff2").write_bytes(bytes([0x80, 0x81, 0x0A]))
+            self.assertEqual(validator.scan_generated_scaffold(root), [])
+
     def test_nested_files_are_scanned(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -106,7 +158,7 @@ class ValidateBundleLineEndingGateTests(unittest.TestCase):
         with self._patch_scaffold(writer):
             ok, message = validator.validate_bundle("react-static")
         self.assertFalse(ok)
-        self.assertIn("line-ending/BOM defects", message)
+        self.assertIn("line-ending/BOM/encoding defects", message)
         self.assertIn("main.py", message)
         self.assertIn("UTF-8 BOM", message)
 
