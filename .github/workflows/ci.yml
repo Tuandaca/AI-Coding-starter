@@ -26,6 +26,10 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
+          # Cache pip downloads on the Windows runner only; the Ubuntu leg
+          # is left as it was, so this adds no new state to that job.
+          cache: ${{ runner.os == 'Windows' && 'pip' || '' }}
+          cache-dependency-path: pyproject.toml
 
       - name: Display Python version
         run: python --version
@@ -121,6 +125,10 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+          # pyproject.toml is the only dependency manifest (pip install -e .),
+          # so it is the natural cache key on this slow runner.
+          cache: pip
+          cache-dependency-path: pyproject.toml
 
       - name: Install Python dependencies
         run: pip install -e .
