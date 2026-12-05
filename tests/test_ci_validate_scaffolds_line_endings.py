@@ -6,9 +6,11 @@ Scope: ``scan_generated_scaffold`` and the wiring in ``validate_bundle``
 that fails a bundle before any build step runs when a generated file
 carries a UTF-8 BOM, lone CR line endings, or mixed CRLF/LF line
 endings -- and when the file cannot be read or is not UTF-8 text at all.
-Genuine binary assets are still skipped.  No npm, no network, no
-subprocess, no real scaffolding -- ``scaffold_stack`` is patched to drop
-canned files into the temp root.
+Only known text files are read: assets with an unrecognised suffix are
+never opened, and vendor/build directories (``node_modules``, ``obj``,
+``bin``) are pruned.  No npm, no network, no subprocess, no real
+scaffolding -- ``scaffold_stack`` is patched to drop canned files into the
+temp root.
 """
 import sys
 import tempfile
@@ -102,11 +104,71 @@ class ScanGeneratedScaffoldTests(unittest.TestCase):
             self.assertIn("locked.py", defects[0])
             self.assertIn("could not read file", defects[0])
 
-    def test_extensionless_binary_is_skipped_by_nul_bytes(self):
+    def test_extensionless_unknown_file_is_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "asset-blob").write_bytes(bytes([0, 1, 2, 255, 0]))
             self.assertEqual(validator.scan_generated_scaffold(root), [])
+
+    def test_binary_assets_are_never_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x80\x81")
+            real_read_bytes = Path.read_bytes
+            read_names = []
+
+            def tracking_read_bytes(self, *args, **kwargs):
+                read_names.append(self.name)
+                return real_read_bytes(self, *args, **kwargs)
+
+            with mock.patch.object(Path, "read_bytes", tracking_read_bytes):
+                defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(defects, [])
+            self.assertNotIn("logo.png", read_names)
+
+    def test_vendor_and_build_directories_are_pruned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for vendor in ("node_modules/pkg", "obj/Debug", "bin/Release"):
+                target = root / vendor
+                target.mkdir(parents=True)
+                (target / "generated.py").write_bytes(b"x = 1\r\ny = 2\n")
+            (root / "src").mkdir()
+            (root / "src" / "main.py").write_bytes(b"a = 1\r\nb = 2\n")
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 1, defects)
+            self.assertIn("src/main.py", defects[0])
+
+    def test_text_files_without_a_suffix_are_scanned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Dockerfile").write_bytes(b"\xef\xbb\xbfFROM alpine\n")
+            (root / "Dockerfile.server").write_bytes(b"FROM a\r\nRUN b\n")
+            (root / ".env.local").write_bytes(b"A=1\r\nB=2\n")
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 3, defects)
+            self.assertTrue(any("Dockerfile" in d for d in defects), defects)
+            self.assertTrue(any("Dockerfile.server" in d for d in defects), defects)
+            self.assertTrue(any(".env.local" in d for d in defects), defects)
+
+    def test_gitkeep_placeholder_is_scanned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".gitkeep").write_bytes(b"")
+            nested = root / "Migrations"
+            nested.mkdir()
+            (nested / ".gitkeep").write_bytes(b"\xef\xbb\xbf")
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 1, defects)
+            self.assertIn("Migrations/.gitkeep", defects[0])
+
+    def test_nul_bytes_in_text_file_are_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "main.py").write_bytes(b"x = 1\n\x00\n")
+            defects = validator.scan_generated_scaffold(root)
+            self.assertEqual(len(defects), 1, defects)
+            self.assertIn("NUL bytes", defects[0])
 
     def test_binary_suffix_is_skipped_without_nul_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
