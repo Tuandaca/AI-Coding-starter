@@ -25,6 +25,19 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      # Build the end-user ZIP from the tagged tree, so every tag ships the
+      # download that README "Option A: Download Release ZIP" points at. The
+      # release gate already proved tag == VERSION, so the tag drives the name.
+      - name: Build release ZIP
+        run: python scripts/build_release.py --version "${GITHUB_REF_NAME#v}"
 
       # The release body is the versioned notes file, so the text is reviewed in
       # the PR that bumps VERSION instead of being generated at publish time.
@@ -47,5 +60,9 @@ jobs:
           name: Release ${{ github.ref_name }}
           body_path: ${{ steps.notes.outputs.path }}
           generate_release_notes: ${{ steps.notes.outputs.path == '' }}
+          # build_release.py writes the ZIP plus its SHA-256 companion here.
+          files: |
+            dist/AI-Coding-Starter-*.zip
+            dist/AI-Coding-Starter-*.zip.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
