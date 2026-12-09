@@ -31,7 +31,7 @@ class TestReleaseIdentityScript(unittest.TestCase):
         )
 
     def test_matching_tag_passes(self):
-        result = self._run("refs/tags/v2.3.0")
+        result = self._run("refs/tags/v2.3.1")
         self.assertEqual(result.returncode, 0)
         self.assertIn("Release identity OK", result.stdout)
 

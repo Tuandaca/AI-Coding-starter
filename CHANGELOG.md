@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.3.1] — Version display, dead code, doc accuracy (2026-12-09)
+
+Release notes: [docs/RELEASE_NOTES_v2.3.1.md](docs/RELEASE_NOTES_v2.3.1.md).
+
+### Fixed
+- `new_project.py` printed a hardcoded `2.1.1` in the header and the runtime
+  step. It now reads the `VERSION` file, so it prints the current version.
+- README badge and TOTAL row said 631 tests; the suite runs 659.
+- `core/cli_ui.py` docstring said `V2.1.1`; it now says `V2.x`.
+
+### Removed
+- Dead `lock_resources` list and the CBM / Agent-Reach / Orca append blocks in
+  `new_project.py`. Nothing read them; `build_resources_lock_with_hashes()`
+  builds the lock and adds those providers itself.
+- Duplicate provider imports and the unused `BUNDLED_REVIEWED_DATE` constant.
+
+### Changed
+- `VERSION` bumped to 2.3.1 (`pyproject.toml` in sync); release identity tests
+  follow the new tag.
+- The release ZIP and its `.sha256` are attached as release assets.
+
 ## [2.3.0] — Pipeline Consolidation & Catalog-Ranked Recommendations (2026-12-02)
 
 Release notes: [docs/RELEASE_NOTES_v2.3.0.md](docs/RELEASE_NOTES_v2.3.0.md).

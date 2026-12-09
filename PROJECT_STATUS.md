@@ -1,11 +1,11 @@
-# AI-Coding-starter — Current Status (V2.3.0)
+# AI-Coding-starter — Current Status (V2.3.1)
 
 > Concise, factual status matrix. It records what is implemented and honest
 > about its limits. Kept current with each release.
 
 ## Version
 
-`VERSION` = `2.3.0`. Release notes: [docs/RELEASE_NOTES_v2.3.0.md](docs/RELEASE_NOTES_v2.3.0.md).
+`VERSION` = `2.3.1`. Release notes: [docs/RELEASE_NOTES_v2.3.1.md](docs/RELEASE_NOTES_v2.3.1.md).
 
 ## Canonical architecture (invariants preserved)
 
@@ -101,8 +101,9 @@ generated project README.
 | CI: scaffold validation (npm/dotnet) | Configured (`scaffolds`, `scaffolds-windows`) |
 | Scaffold npm retry | `npm install` retried up to 3 attempts with backoff (2s, 4s) on transient registry errors; non-transient failures and exhausted retries still fail the bundle (`tests/test_ci_validate_scaffolds_retry.py`, 11 tests) |
 | CI: Node toolchain | Node 22 (Expo 58 / react-native 0.88 require >= 22.13) |
+| Release v2.3.1 | Published — [GitHub Release](https://github.com/Tuandaca/AI-Coding-starter/releases/tag/v2.3.1), body from `docs/RELEASE_NOTES_v2.3.1.md`, ZIP + `.sha256` assets attached |
 | Release v2.3.0 | Published — [GitHub Release](https://github.com/Tuandaca/AI-Coding-starter/releases/tag/v2.3.0), body from `docs/RELEASE_NOTES_v2.3.0.md`, `publish-release` green (run 46859253916) |
-| Last CI run (`master`, `ceeb678`) | Run 47492951215 — success, all 5 jobs green (scaffold line-ending scan limited to text suffixes and vendor dirs pruned; 659 tests) |
+| Last CI run (`master`, `d920046`) | Run 48240460505 — success, all 5 jobs green (dead `lock_resources` block and stale docs removed; 659 tests) |
 | Scaffold validation on CI | 10/10 PASS; security audit 0 high / 0 critical (moderate 3: expo, nest) |
 
 ## Local verification caveat

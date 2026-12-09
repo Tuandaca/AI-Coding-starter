@@ -1,6 +1,6 @@
 [project]
 name = "ai-coding-starter"
-version = "2.3.0"
+version = "2.3.1"
 description = "AI Coding Starter - scaffolding and resource management for AI-assisted development"
 requires-python = ">=3.11"
 
