@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Tests: 631 passing](https://img.shields.io/badge/tests-631%20passing-brightgreen.svg)]()
+[![Tests: 659 passing](https://img.shields.io/badge/tests-659%20passing-brightgreen.svg)]()
 
 ---
 
@@ -408,7 +408,7 @@ MIT License — see [LICENSE](LICENSE).
 | **Quality Gates** (benchmarks, integration matrix) | ✅ Complete | — |
 | **Scaffold CI validation** (npm install retry/backoff, fail-closed) | ✅ Complete | 11 |
 | **Documentation** (3 guides) | ✅ Complete | — |
-| **TOTAL** | ✅ **631 tests passing** | **631** |
+| **TOTAL** | ✅ **659 tests passing** | **659** |
 
 ---
 

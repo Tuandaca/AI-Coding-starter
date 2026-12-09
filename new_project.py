@@ -49,9 +49,9 @@ from core.state import (
 from core.portable_renderer import render_all, render_portable_workspace  # noqa: E402
 from core.stack_scaffold import scaffold_stack, write_gitignore, write_project_readme  # noqa: E402
 from core.agency_specialists import get_all_specialists, get_pack, get_packs_for_project_type
-from core.cbm_integration import maybe_initialize_cbm, get_cbm_provider_info  # noqa: E402
-from core.agent_reach_integration import maybe_initialize_agent_reach, get_agent_reach_provider_info  # noqa: E402
-from core.orca_integration import maybe_initialize_orca, get_orca_provider_info  # noqa: E402
+from core.cbm_integration import maybe_initialize_cbm  # noqa: E402
+from core.agent_reach_integration import maybe_initialize_agent_reach  # noqa: E402
+from core.orca_integration import maybe_initialize_orca  # noqa: E402
 from core import cli_ui  # noqa: E402
 
 # generic-renderer.py has a hyphen in its file name, so use importlib.
@@ -90,6 +90,14 @@ def get_resource_root() -> Path:
     return BUNDLED_RESOURCE_ROOT
 
 STARTER_PATH = Path(__file__).parent
+
+
+def starter_version() -> str:
+    """Canonical starter version, read from the ``VERSION`` file."""
+    try:
+        return (STARTER_PATH / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "unknown"
 
 # ============================================
 # AUTO-DISCOVERY
@@ -167,7 +175,7 @@ def clear_screen():
 def print_header():
     """Print the wizard header using the centralized CLI UI."""
     clear_screen()
-    print(cli_ui.title("AI Coding Starter", "2.1.1", width=66))
+    print(cli_ui.title("AI Coding Starter", starter_version(), width=66))
     print()
 
 
@@ -192,9 +200,6 @@ def get_input(prompt, default=None):
         return user_input if user_input else default
     return input(f"  {prompt}: ").strip()
 
-
-# Reviewed date applied to bundled resource provenance in the resources lock.
-BUNDLED_REVIEWED_DATE = "2026-11-06"
 
 
 def format_size(bytes_count):
@@ -569,84 +574,8 @@ def main():
         canonical_branch=None,
     )
 
-    # M9: Check CBM availability for optional provider entry in resources.lock
-    from core.cbm_integration import get_cbm_provider_info
-    cbm_provider_info = get_cbm_provider_info()
-
-    lock_resources = [
-        {
-            "id": r.id,
-            "type": r.type,
-            "version": r.version,
-            "provenance": {
-                "source": r.provenance_source,
-                "commit_sha": r.provenance_commit_sha,
-                "license": r.provenance_license,
-                "reviewed_date": BUNDLED_REVIEWED_DATE,
-                "transformation": "none",
-            },
-            "selection_reason": r.selection_reason,
-        }
-        for r in resource_selection.resources
-    ]
-
-    # Add CBM as optional capability provider if available
-    if cbm_provider_info:
-        lock_resources.append({
-            "id": "codebase-memory",
-            "type": "capability-provider",
-            "version": "1.0.0",
-            "provenance": {
-                "source": "codebase-memory-mcp",
-                "commit_sha": "612eee2518ef84cc573e491fdee5fa5c90264cb5",
-                "license": "MIT",
-                "reviewed_date": "2026-11-24",
-                "transformation": "none",
-            },
-            "selection_reason": "capability:code-intelligence (optional provider)",
-            "runtime_representations": cbm_provider_info,
-        })
-
-    # M10: Check Agent-Reach availability for optional provider entry in resources.lock
-    agent_reach_provider_info = get_agent_reach_provider_info()
-
-    # Add Agent-Reach as optional capability provider if available
-    if agent_reach_provider_info:
-        lock_resources.append({
-            "id": "agent-reach",
-            "type": "capability-provider",
-            "version": "1.0.0",
-            "provenance": {
-                "source": "agent-reach",
-                "commit_sha": "main",
-                "license": "MIT",
-                "reviewed_date": "2026-11-24",
-                "transformation": "none",
-            },
-            "selection_reason": "capability:research-web (optional provider)",
-            "runtime_representations": agent_reach_provider_info,
-        })
-
-    # M11: Check Orca availability for optional provider entry in resources.lock
-    orca_provider_info = get_orca_provider_info()
-
-    # Add Orca as optional capability provider if available
-    if orca_provider_info:
-        lock_resources.append({
-            "id": "orca",
-            "type": "capability-provider",
-            "version": "1.0.0",
-            "provenance": {
-                "source": "orca",
-                "commit_sha": "main",
-                "license": "MIT",
-                "reviewed_date": "2026-11-24",
-                "transformation": "none",
-            },
-            "selection_reason": "capability:orchestration (optional provider)",
-            "runtime_representations": orca_provider_info,
-        })
-
+    # resources.lock is built by one pipeline. It adds the optional capability
+    # providers (CBM, Agent-Reach, Orca) itself when they are available.
     lock = build_resources_lock_with_hashes(
         bundle_id,
         resource_selection,
@@ -926,7 +855,7 @@ def select_runtime():
         runtimes.append((rid, name, desc))
 
     print()
-    print(cli_ui.title("AI Coding Starter", "2.1.1", width=66))
+    print(cli_ui.title("AI Coding Starter", starter_version(), width=66))
     print(cli_ui.section("SELECT RUNTIME ADAPTER"))
     print("  Select how project instructions will be represented:")
     print()

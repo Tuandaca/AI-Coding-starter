@@ -1,5 +1,5 @@
 """
-Centralized CLI UI module for AI-Coding-starter V2.1.1.
+Centralized CLI UI module for AI-Coding-starter V2.x.
 
 Provides semantic, accessible terminal styling with no mandatory third-party
 dependency. All styling degrades gracefully:
